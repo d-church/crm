@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 
 import { AttendanceStatus, Prisma } from '@generated/prisma/client';
 import { narrow, visibilityFor, type Viewer } from '@/api/access/visibility';
+import { FULL_MARKING_SINCE } from '@/api/gathering/full-marking';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 
 /** Скільки останніх зустрічей показуємо за замовчуванням. */
@@ -81,7 +82,12 @@ export class AttendanceGridService {
       }),
     ]);
 
-    const ordered = [...gatherings].reverse();
+    // Зустрічі до переходу на повне відмічання підписуємо окремо: там частина
+    // «не був» дописана міграцією, а не поставлена лідером, і видавати їх за
+    // однаково надійні було б нечесно.
+    const ordered = [...gatherings]
+      .reverse()
+      .map((gathering) => ({ ...gathering, backfilled: gathering.startsAt < FULL_MARKING_SINCE }));
 
     if (ordered.length === 0 || people.length === 0) {
       return { homeGroup, gatherings: ordered, rows: [] };
@@ -207,6 +213,7 @@ export type AttendanceGridRow = {
 
 export type AttendanceGrid = {
   homeGroup: { id: string; name: string };
-  gatherings: { id: string; startsAt: Date }[];
+  /** `backfilled` — зустріч старого періоду: частина «не був» там дописана. */
+  gatherings: { id: string; startsAt: Date; backfilled: boolean }[];
   rows: AttendanceGridRow[];
 };

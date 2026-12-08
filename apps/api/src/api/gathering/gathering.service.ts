@@ -10,6 +10,8 @@ import { gatheringWhere, narrow, visibilityFor, type Viewer } from '@/api/access
 import { isAdmin } from '@/api/access/writes';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 
+import { requiresFullMarking } from './full-marking';
+
 import {
   CreateGatheringDto,
   FindGatheringsDto,
@@ -31,21 +33,8 @@ const GATHERING_INCLUDE = {
 
 const PERSON_BRIEF = { id: true, firstName: true, lastName: true } as const;
 
-/**
- * Відколи домашню групу треба відмічати повністю. Усе, що раніше, лишається як є:
- * там порожні клітинки вже дозаписані міграцією, а решту ніхто не відтворить.
- */
-const FULL_MARKING_SINCE = new Date('2026-12-08T00:00:00.000Z');
-
 /** Дата без часу — для порівняння з полями `@db.Date`. */
 const dayOf = (date: Date): Date => new Date(date.toISOString().slice(0, 10));
-
-/**
- * Чи треба відмітити всіх, перш ніж зберегти. Правило лише для домашніх груп:
- * на недільному служінні повного списку не буває, там відмічають вибірково.
- */
-const requiresFullMarking = (gathering: { homeGroupId: string | null; startsAt: Date }): boolean =>
-  gathering.homeGroupId !== null && gathering.startsAt >= FULL_MARKING_SINCE;
 
 /**
  * Календар зібрань і відмітки присутності.

@@ -80,6 +80,14 @@ export const HomeGroupAttendance = ({ homeGroupId }: { homeGroupId: string }) =>
             </table>
           </div>
 
+          {data.gatherings.some((gathering) => gathering.backfilled) && (
+            <p className="text-ink-faint border-border-subtle border-t px-5 py-2.5 text-[11.5px] leading-relaxed">
+              Зустрічі до 8 грудня доповнені при переході на повне відмічання: де лідер не поставив
+              відмітку, стоїть «не був». Тому відсотки за той період можуть бути нижчими, ніж
+              виглядали раніше — це не спад, а повніші дані.
+            </p>
+          )}
+
           <div className="border-border-subtle flex flex-wrap gap-x-4 gap-y-2 border-t px-5 py-3">
             <Legend state={CellState.PRESENT} label="був" />
             <Legend state={CellState.ABSENT} label="не був" />

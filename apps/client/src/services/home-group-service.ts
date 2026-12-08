@@ -53,7 +53,8 @@ export interface AttendanceGridRow {
 
 export interface AttendanceGrid {
   homeGroup: { id: string; name: string };
-  gatherings: { id: string; startsAt: string }[];
+  /** `backfilled` — зустріч до переходу на повне відмічання. */
+  gatherings: { id: string; startsAt: string; backfilled: boolean }[];
   rows: AttendanceGridRow[];
 }
 
