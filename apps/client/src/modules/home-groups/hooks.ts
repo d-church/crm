@@ -5,6 +5,7 @@ import { HomeGroupService, type HomeGroupCategory, type HomeGroupsQuery } from '
 import {
   HOME_GROUP_KEY,
   HOME_GROUPS_QUERY_KEY,
+  homeGroupAttendanceQueryOptions,
   homeGroupQueryOptions,
   homeGroupsQueryOptions,
 } from './queries';
@@ -73,3 +74,5 @@ export const useDeleteHomeGroup = () => {
     error: mutation.error,
   };
 };
+
+export const useHomeGroupAttendance = (id: string) => useQuery(homeGroupAttendanceQueryOptions(id));

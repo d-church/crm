@@ -10,6 +10,7 @@ import {
   DeleteHomeGroupDialog,
   HOME_GROUP_CATEGORY_LABELS,
   homeGroupQueryOptions,
+  HomeGroupAttendance,
   HomeGroupInlineSection,
   useHomeGroup,
 } from '@/modules/home-groups';
@@ -152,6 +153,7 @@ function HomeGroupDetailPage() {
             </>
           )}
         </Card>
+        <HomeGroupAttendance homeGroupId={homeGroupId} />
         <HomeGroupInlineSection homeGroup={homeGroup} />
       </div>
     </>

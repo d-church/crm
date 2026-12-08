@@ -23,8 +23,51 @@ export interface HomeGroup {
   updatedAt: string;
 }
 
+/**
+ * Стан однієї клітинки сітки відвідуваності.
+ *
+ * `NOT_YET` і `UNMARKED` обидва порожні на вигляд, але означають різне, і
+ * показувати їх однаково не можна: перше — людини тоді ще не було в групі й це
+ * не її пропуск, друге — лідер не відмітив.
+ */
+export const CellState = {
+  PRESENT: 'PRESENT',
+  ABSENT: 'ABSENT',
+  ELSEWHERE: 'ELSEWHERE',
+  NOT_YET: 'NOT_YET',
+  UNMARKED: 'UNMARKED',
+} as const;
+
+export type CellState = (typeof CellState)[keyof typeof CellState];
+
+export interface AttendanceGridRow {
+  person: PersonChoice;
+  joinedAt: string | null;
+  /** Лідер зазвичай не числиться учасником своєї групи, але в сітці він є. */
+  isMember: boolean;
+  cells: CellState[];
+  present: number;
+  /** Скільки зустрічей пішло в знаменник: гостювання й «ще не в групі» не йдуть. */
+  counted: number;
+}
+
+export interface AttendanceGrid {
+  homeGroup: { id: string; name: string };
+  gatherings: { id: string; startsAt: string }[];
+  rows: AttendanceGridRow[];
+}
+
 class HomeGroupServiceClass extends RestService<HomeGroup> {
   protected anchor = 'home-groups';
+
+  /** Відвідуваність групи сіткою: люди по рядках, останні зустрічі по стовпцях. */
+  public async attendance(id: string, depth?: number): Promise<AttendanceGrid> {
+    const response = await this.api.get<AttendanceGrid>(`${this.anchor}/${id}/attendance`, {
+      params: depth === undefined ? undefined : { depth },
+    });
+
+    return response.data;
+  }
 
   public async list(query: HomeGroupsQuery = {}): Promise<HomeGroup[]> {
     const response = await this.api.get<HomeGroup[]>(this.anchor, { params: query });
