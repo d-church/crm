@@ -8,6 +8,7 @@ import { Button, Input, Skeleton } from '@/components/ui';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import {
+  GatheringGuests,
   useGathering,
   useMarkAttendance,
   useRemoveGathering,
@@ -271,6 +272,10 @@ function GatheringPage() {
           </Button>
         </div>
       </section>
+
+      {gathering.homeGroup !== null && (
+        <GatheringGuests gatheringId={gatheringId} guestCount={gathering.guestCount} />
+      )}
     </>
   );
 }

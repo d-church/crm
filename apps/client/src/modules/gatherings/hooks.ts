@@ -56,3 +56,47 @@ export const useRemoveGathering = () => {
 
   return { removeGathering: mutation.mutateAsync, isPending: mutation.isPending };
 };
+
+export const useGuests = (id: string) =>
+  useQuery({
+    queryKey: [...GATHERINGS_KEY, 'guests', id] as const,
+    queryFn: () => GatheringService.guests(id),
+  });
+
+/** Пошук кандидатів у гості. Порожній запит нічого не питає в сервера. */
+export const useGuestSearch = (id: string, query: string) =>
+  useQuery({
+    queryKey: [...GATHERINGS_KEY, 'guest-search', id, query] as const,
+    queryFn: () => GatheringService.searchGuests(id, query),
+    enabled: query.trim().length >= 2,
+  });
+
+export const useAddGuests = (id: string) => {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (personIds: string[]) => GatheringService.addGuests(id, personIds),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: GATHERINGS_KEY }),
+  });
+
+  return { addGuests: mutation.mutateAsync, isPending: mutation.isPending };
+};
+
+export const useRemoveGuest = (id: string) => {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (personId: string) => GatheringService.removeGuest(id, personId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: GATHERINGS_KEY }),
+  });
+
+  return { removeGuest: mutation.mutateAsync, isPending: mutation.isPending };
+};
+
+export const useUpdateGathering = (id: string) => {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (payload: Partial<GatheringPayload>) => GatheringService.update(id, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: GATHERINGS_KEY }),
+  });
+
+  return { updateGathering: mutation.mutateAsync, isPending: mutation.isPending };
+};

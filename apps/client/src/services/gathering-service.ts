@@ -64,6 +64,17 @@ export interface RosterEntry {
   status: AttendanceStatus | null;
 }
 
+/**
+ * Усе, що відомо про гостя: імʼя й назва його групи. Картка гостя лідеру не
+ * відкривається — він бачить рівно ці два поля.
+ */
+export interface GuestChoice {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  homeGroupName: string | null;
+}
+
 export type GatheringPayload = {
   typeId: string;
   startsAt: string;
@@ -132,6 +143,34 @@ class GatheringServiceClass extends ApiService {
     });
 
     return response.data;
+  }
+
+  /** Хто дописаний гостем на цій зустрічі. */
+  public async guests(id: string): Promise<GuestChoice[]> {
+    const response = await this.api.get<GuestChoice[]>(`gatherings/${id}/guests`);
+
+    return response.data;
+  }
+
+  /** Кого можна дописати гостем — шукає в межах спільнот групи, не по церкві. */
+  public async searchGuests(id: string, q: string): Promise<GuestChoice[]> {
+    const response = await this.api.get<GuestChoice[]>(`gatherings/${id}/guests/search`, {
+      params: { q },
+    });
+
+    return response.data;
+  }
+
+  public async addGuests(id: string, personIds: string[]): Promise<{ added: number }> {
+    const response = await this.api.post<{ added: number }>(`gatherings/${id}/guests`, {
+      personIds,
+    });
+
+    return response.data;
+  }
+
+  public async removeGuest(id: string, personId: string): Promise<void> {
+    await this.api.delete(`gatherings/${id}/guests/${personId}`);
   }
 
   public async types(includeArchived = false): Promise<GatheringType[]> {
