@@ -1,4 +1,5 @@
 import { ApiService } from './abstracts/api-service';
+import type { PersonGender } from './person-service';
 
 export const AttendanceStatus = {
   PRESENT: 'PRESENT',
@@ -165,6 +166,16 @@ class GatheringServiceClass extends ApiService {
     const response = await this.api.post<{ added: number }>(`gatherings/${id}/guests`, {
       personIds,
     });
+
+    return response.data;
+  }
+
+  /** Завести людину, якої ще немає в базі, просто зі зустрічі. */
+  public async createNewcomer(
+    id: string,
+    data: { firstName: string; lastName?: string; gender: PersonGender; phone?: string },
+  ): Promise<GuestChoice> {
+    const response = await this.api.post<GuestChoice>(`gatherings/${id}/guests/new`, data);
 
     return response.data;
   }

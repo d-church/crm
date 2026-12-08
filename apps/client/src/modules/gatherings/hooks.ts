@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { GatheringService, type AttendanceStatus, type GatheringPayload } from '@/services';
+import {
+  GatheringService,
+  type AttendanceStatus,
+  type GatheringPayload,
+  type PersonGender,
+} from '@/services';
 
 export const GATHERINGS_KEY = ['gatherings'] as const;
 
@@ -99,4 +104,19 @@ export const useUpdateGathering = (id: string) => {
   });
 
   return { updateGathering: mutation.mutateAsync, isPending: mutation.isPending };
+};
+
+export const useCreateNewcomer = (id: string) => {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (data: {
+      firstName: string;
+      lastName?: string;
+      gender: PersonGender;
+      phone?: string;
+    }) => GatheringService.createNewcomer(id, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: GATHERINGS_KEY }),
+  });
+
+  return { createNewcomer: mutation.mutateAsync, isPending: mutation.isPending };
 };

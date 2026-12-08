@@ -1,9 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 
-import { AttendanceStatus, Prisma } from '@generated/prisma/client';
-import { PrismaService } from '@/infra/prisma/prisma.service';
+import { AttendanceStatus, CareOrigin, HomeGroupRole, Prisma } from '@generated/prisma/client';
+import { ActivityKind, PrismaService } from '@/infra/prisma/prisma.service';
+import { ActivityService, type Actor } from '@/api/activity/activity.service';
 import type { Viewer } from '@/api/access/visibility';
 
+import { CreateNewcomerDto } from './dto/newcomer.dto';
 import { GatheringService } from './gathering.service';
 
 /** Скільки підказок показуємо й від скількох літер шукаємо. */
@@ -27,6 +29,7 @@ export class GuestService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly gatheringService: GatheringService,
+    private readonly activityService: ActivityService,
   ) {}
 
   /**
@@ -117,6 +120,87 @@ export class GuestService {
     return { added: count };
   }
 
+  /**
+   * Завести людину, якої в базі ще немає, просто з зустрічі.
+   *
+   * Раніше це могли тільки адмін і конект, і правило було розумне: лідер не має
+   * добирати собі людей зі списку церкви. Але тут нікого не добирають — людина
+   * вже прийшла й сидить у кімнаті, і єдина альтернатива написати комусь у
+   * телеграм і чекати.
+   *
+   * Видимість від цього не розширюється. Спільноту беремо з самої групи, а не з
+   * областей доступу — інакше лідеру довелося б видати область на спільноту, і
+   * він побачив би всі дві сотні її людей замість дванадцяти своїх. Бачити
+   * новенького він буде через опіку: хто завів, той і попечитель.
+   *
+   * Друга опіка, з походженням CONNECT, кладе людину на борду конекту: церква
+   * має знати про кожного нового, навіть якщо зустріли його не на заході.
+   */
+  public async createNewcomer(
+    gatheringId: string,
+    dto: CreateNewcomerDto,
+    viewer: Viewer,
+    actor: Actor,
+  ): Promise<GuestChoice> {
+    const { homeGroupId, startsAt } = await this.gatheringOf(gatheringId, viewer);
+    const day = new Date(startsAt.toISOString().slice(0, 10));
+
+    const [communityIds, leaderId, eventTypeId] = await Promise.all([
+      this.communitiesOf(homeGroupId),
+      this.leaderOf(homeGroupId),
+      this.homeGroupEventType(),
+    ]);
+
+    const person = await this.prismaService.person.create({
+      data: {
+        firstName: dto.firstName.trim(),
+        lastName: dto.lastName?.trim() || null,
+        gender: dto.gender,
+        phone: dto.phone?.trim() || null,
+        homeGroupId,
+        // Гість, а не учасник: прижився — лідер сам змінить на «регулярний».
+        homeGroupRole: HomeGroupRole.GUEST,
+        // Людина вперше зʼявилася саме на цій зустрічі, тож від неї й рахуємо:
+        // ставити сьогоднішню дату на зустріч, яку відмічають заднім числом,
+        // означало б викинути її ж із власного першого вечора.
+        homeGroupJoinedAt: day,
+        firstVisitAt: day,
+        connectedBy: actor.name,
+        ...(communityIds.length === 0
+          ? {}
+          : { communities: { connect: communityIds.map((id) => ({ id })) } }),
+        ...(eventTypeId === null
+          ? {}
+          : {
+              events: {
+                create: { occurredAt: day, eventTypeId, title: 'Прийшов на домашню групу' },
+              },
+            }),
+      },
+      select: GUEST_SELECT,
+    });
+
+    await this.openCare(person.id, leaderId, viewer.personId, day);
+
+    await this.prismaService.attendance.create({
+      data: {
+        gatheringId,
+        personId: person.id,
+        status: AttendanceStatus.PRESENT,
+        markedById: actor.id,
+        markedByName: actor.name,
+      },
+    });
+
+    await this.activityService.log(
+      person.id,
+      [{ kind: ActivityKind.PERSON_CREATED, subject: 'person' }],
+      actor,
+    );
+
+    return toGuestChoice(person);
+  }
+
   public async remove(gatheringId: string, personId: string, viewer: Viewer): Promise<void> {
     const homeGroupId = await this.homeGroupOf(gatheringId, viewer);
     const members = await this.memberIds(homeGroupId);
@@ -130,13 +214,76 @@ export class GuestService {
 
   /** Гості бувають на домашній групі; на решті зібрань такого поняття немає. */
   private async homeGroupOf(gatheringId: string, viewer: Viewer): Promise<string> {
-    const { homeGroupId } = await this.gatheringService.findOne(gatheringId, viewer);
+    return (await this.gatheringOf(gatheringId, viewer)).homeGroupId;
+  }
+
+  private async gatheringOf(
+    gatheringId: string,
+    viewer: Viewer,
+  ): Promise<{ homeGroupId: string; startsAt: Date }> {
+    const { homeGroupId, startsAt } = await this.gatheringService.findOne(gatheringId, viewer);
 
     if (homeGroupId === null) {
       throw new BadRequestException('Гостей дописують на зустрічі домашньої групи');
     }
 
-    return homeGroupId;
+    return { homeGroupId, startsAt };
+  }
+
+  /**
+   * Опіка над новеньким.
+   *
+   * На пару «людина — попечитель» відкрита опіка може бути тільки одна, це
+   * стереже унікальний індекс. А той, хто завів людину на своїй же групі, — це
+   * і лідер, і той, хто її зустрів, тобто обидві опіки впираються в ту саму
+   * пару. Тоді лишаємо CONNECT: вона каже і те саме, що сказала б HOME_GROUP,
+   * і додатково кладе людину на борду конекту, щоб церква знала про новеньку.
+   *
+   * Лідер від цього нічого не втрачає: новенький у його групі, а групу йому
+   * видно по області — опіка тут не для видимості, а для відповідальності.
+   */
+  private async openCare(
+    personId: string,
+    leaderId: string | null,
+    creatorId: string | null,
+    since: Date,
+  ): Promise<void> {
+    const rows = new Map<string, { origin: CareOrigin; since: Date }>();
+
+    if (leaderId !== null && leaderId !== personId) {
+      rows.set(leaderId, { origin: CareOrigin.HOME_GROUP, since });
+    }
+
+    // CONNECT ставиться останньою й перекриває HOME_GROUP на тій самій парі.
+    if (creatorId !== null && creatorId !== personId) {
+      rows.set(creatorId, { origin: CareOrigin.CONNECT, since });
+    }
+
+    if (rows.size === 0) return;
+
+    await this.prismaService.personCare.createMany({
+      data: [...rows].map(([caregiverId, rest]) => ({ personId, caregiverId, ...rest })),
+      skipDuplicates: true,
+    });
+  }
+
+  private async leaderOf(homeGroupId: string): Promise<string | null> {
+    const group = await this.prismaService.homeGroup.findUnique({
+      where: { id: homeGroupId },
+      select: { leaderId: true },
+    });
+
+    return group?.leaderId ?? null;
+  }
+
+  /** Подія знайомства для новенького: він прийшов саме на домашню групу. */
+  private async homeGroupEventType(): Promise<string | null> {
+    const type = await this.prismaService.eventType.findFirst({
+      where: { name: 'Домашня група', isArchived: false },
+      select: { id: true },
+    });
+
+    return type?.id ?? null;
   }
 
   /** Спільноти, до яких належать учасники групи. */

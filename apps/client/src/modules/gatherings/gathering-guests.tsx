@@ -1,4 +1,4 @@
-import { Minus, Plus, Search, X } from 'lucide-react';
+import { Minus, Plus, Search, UserPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -13,6 +13,7 @@ import {
   useRemoveGuest,
   useUpdateGathering,
 } from './hooks';
+import { NewcomerForm } from './newcomer-form';
 
 /**
  * Гості на зустрічі.
@@ -32,6 +33,7 @@ export const GatheringGuests = ({
   guestCount: number;
 }) => {
   const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
   const { data: guests = [], isPending } = useGuests(gatheringId);
   const { data: found = [], isFetching } = useGuestSearch(gatheringId, query);
   const { addGuests } = useAddGuests(gatheringId);
@@ -93,7 +95,13 @@ export const GatheringGuests = ({
             {isFetching ? (
               <Skeleton className="h-10" />
             ) : found.length === 0 ? (
-              <p className="text-ink-faint px-3 py-2.5 text-[12.5px]">Нікого не знайдено</p>
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="text-ink-faint text-[12.5px]">Нікого не знайдено</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => setCreating(true)}>
+                  <UserPlus />
+                  Завести
+                </Button>
+              </div>
             ) : (
               <ul className="divide-border-subtle divide-y">
                 {found.map((person) => (
@@ -110,9 +118,38 @@ export const GatheringGuests = ({
                     </button>
                   </li>
                 ))}
+                {/*
+                  Тезок у церкві вистачає: знайшлася якась Даня — ще не означає,
+                  що це та сама, яка сидить у кімнаті. Без цього рядка лідер,
+                  якому пошук щось показав, завести людину вже не може.
+                */}
+                <li className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="text-ink-faint text-[12.5px]">Нікого з них немає в кімнаті</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCreating(true)}
+                  >
+                    <UserPlus />
+                    Завести
+                  </Button>
+                </li>
               </ul>
             )}
           </div>
+        )}
+
+        {creating && (
+          <NewcomerForm
+            gatheringId={gatheringId}
+            initialName={query.trim()}
+            onDone={() => {
+              setCreating(false);
+              setQuery('');
+            }}
+            onCancel={() => setCreating(false)}
+          />
         )}
       </div>
 

@@ -7,6 +7,7 @@ import { Authorization, CurrentActor, CurrentViewer } from '@/common/decorators'
 import { Role } from '@/infra/prisma/prisma.service';
 
 import { AddGuestsDto, GuestSearchDto } from './dto/guest.dto';
+import { CreateNewcomerDto } from './dto/newcomer.dto';
 import { GuestService } from './guest.service';
 import {
   CreateGatheringDto,
@@ -118,6 +119,22 @@ export class GatheringController {
     @CurrentActor() actor: Actor,
   ) {
     return this.guestService.add(id, personIds, viewer, actor);
+  }
+
+  /**
+   * Лідер заводить людину, якої в базі ще немає. Площа його доступу від цього
+   * не росте: бачити новенького він буде через опіку, а не через область.
+   */
+  @Authorization(Role.SUPERADMIN, Role.ADMIN, Role.LEADER, Role.CONNECT)
+  @ApiOperation({ summary: 'Завести новеньку людину просто зі зустрічі й відмітити її' })
+  @Post(':id/guests/new')
+  public createNewcomer(
+    @Param('id') id: string,
+    @Body() dto: CreateNewcomerDto,
+    @CurrentViewer() viewer: Viewer,
+    @CurrentActor() actor: Actor,
+  ) {
+    return this.guestService.createNewcomer(id, dto, viewer, actor);
   }
 
   @Authorization()
