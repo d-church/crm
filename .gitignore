@@ -35,6 +35,9 @@ lerna-debug.log*
 !.vscode/launch.json
 !.vscode/extensions.json
 
+# Worktrees the desktop app cuts for parallel sessions — whole checkouts, not source
+/.claude/worktrees/
+
 # Runtime data
 pids
 *.pid
