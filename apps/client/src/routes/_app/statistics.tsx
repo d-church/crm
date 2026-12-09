@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { PageHeader } from '@/components/layout';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { formatDate } from '@/lib/format';
 import { ALL_SEGMENT, PeopleSegment } from '@/modules/people';
 import { Bars, BigNumber, Share, StatCard, StatSkeleton } from '@/modules/statistics';
 import { StatisticsService } from '@/services';
@@ -114,6 +115,25 @@ function StatisticsPage() {
             </div>
           </StatCard>
 
+          {stats.homeGroupWeek === null ? null : (
+            <StatCard
+              title="Домашні групи за тиждень"
+              hint={`${formatDate(stats.homeGroupWeek.from)} — ${formatDate(stats.homeGroupWeek.to)}`}
+            >
+              <BigNumber
+                value={stats.homeGroupWeek.people}
+                unit={people(stats.homeGroupWeek.people)}
+                note={`на ${stats.homeGroupWeek.groups} ${groups(stats.homeGroupWeek.groups)}`}
+              />
+              <p className="text-ink-faint mt-3 text-[11.5px] leading-relaxed">
+                Рахуються люди, а не відмітки: хто був і в своїй групі, і в гостях у сусідній,
+                стоїть тут одиницею.
+                {stats.homeGroupWeek.inSeveralGroups > 0 &&
+                  ` Таких цього тижня ${stats.homeGroupWeek.inSeveralGroups}.`}
+              </p>
+            </StatCard>
+          )}
+
           <StatCard title="Рух за рік" hint="останні 12 місяців, разом з неактивними">
             {stats.filled.firstVisit === 0 ? (
               <p className="text-ink-faint mb-2 text-[11.5px]">
@@ -149,3 +169,15 @@ const Row = ({ label, value }: { label: string; value: number }) => (
     <span className="text-[13px] tabular-nums">{value}</span>
   </div>
 );
+
+const groups = (count: number): string => (one(count) ? 'групі' : 'групах');
+
+const people = (count: number): string => {
+  if (one(count)) return 'людина';
+  if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) return 'людини';
+
+  return 'людей';
+};
+
+/** 1, 21, 51 — одна людина; 11 — ні. */
+const one = (count: number): boolean => count % 10 === 1 && count % 100 !== 11;

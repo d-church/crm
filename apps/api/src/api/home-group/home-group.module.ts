@@ -7,5 +7,6 @@ import { HomeGroupService } from './home-group.service';
 @Module({
   controllers: [HomeGroupController],
   providers: [HomeGroupService, AttendanceGridService],
+  exports: [AttendanceGridService],
 })
 export class HomeGroupModule {}

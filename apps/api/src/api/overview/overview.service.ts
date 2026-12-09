@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Prisma, StepState } from '@generated/prisma/client';
 import { careWhere, narrow, scopeWhere, type Viewer } from '@/api/access/visibility';
+import { AttendanceGridService } from '@/api/home-group/attendance-grid.service';
 import { addDays, toChurchDay, toMonthDay } from '@/api/person/filter/people-filter';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 
@@ -15,6 +16,13 @@ const OPEN_STEPS = [StepState.PLANNED, StepState.IN_PROGRESS];
 /** Скільки днів наперед показуємо дні народження. */
 const BIRTHDAY_WINDOW_DAYS = 7;
 
+/**
+ * На скільки зустрічей назад дивляться сигнали пропусків. Пʼять при зустрічах
+ * раз на два тижні — це два з половиною місяці: достатньо, щоб побачити, що
+ * людина зникла, і не настільки давно, щоб згадувати позаминулу осінь.
+ */
+const ATTENTION_DEPTH = 5;
+
 export type PersonBrief = { id: string; firstName: string; lastName: string | null };
 
 export type Overview = {
@@ -22,8 +30,14 @@ export type Overview = {
   wards: PersonBrief[];
   /** Команди, які довірено: імені й розміру досить, щоб зорієнтуватись. */
   teams: { id: string; kind: string; name: string; peopleCount: number }[];
-  /** Хто з підопічних потребує уваги — прапорець пасторський, тож тільки свої. */
-  needsAttention: PersonBrief[];
+  /**
+   * Хто потребує уваги й чому.
+   *
+   * Два джерела: ручний прапорець (пасторський, тож тільки свої підопічні) і
+   * пропуски на домашніх групах, які лідер веде. Друге важливіше: прапорець
+   * ставлять, коли вже помітили, а пропуски помічають за людину.
+   */
+  needsAttention: (PersonBrief & { reason: string })[];
   overdueSteps: { id: string; person: PersonBrief; step: string; dueAt: string }[];
   birthdays: (PersonBrief & { birthDate: string })[];
 };
@@ -37,7 +51,10 @@ export type Overview = {
  */
 @Injectable()
 export class OverviewService {
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    private readonly attendanceGridService: AttendanceGridService,
+  ) {}
 
   public async forViewer(viewer: Viewer, now = new Date()): Promise<Overview> {
     const today = toChurchDay(now);
@@ -45,15 +62,62 @@ export class OverviewService {
     const care = careWhere(viewer.personId);
     const mine = this.mine(viewer);
 
-    const [wards, teams, needsAttention, overdueSteps, birthdays] = await Promise.all([
+    const [wards, teams, flagged, missing, overdueSteps, birthdays] = await Promise.all([
       this.wards(viewer),
       this.teams(viewer),
       this.people({ careNeeded: true }, care ?? NOBODY, 20),
+      this.missing(viewer),
       this.overdueSteps(care ?? NOBODY, today),
       this.birthdays(mine, today),
     ]);
 
-    return { wards, teams, needsAttention, overdueSteps, birthdays };
+    return {
+      wards,
+      teams,
+      needsAttention: this.merge(flagged, missing),
+      overdueSteps,
+      birthdays,
+    };
+  }
+
+  /**
+   * Пропуски на домашніх групах, які цей користувач веде.
+   *
+   * Беремо групи з його областей, а не всі, до яких є доступ: адмін спільноти
+   * інакше дістав би сюди пів церкви, а огляд — про власну роботу. Хто груп не
+   * веде, того цей блок не стосується, і жодного запиту не буде.
+   */
+  private async missing(viewer: Viewer): Promise<Overview['needsAttention']> {
+    const groupIds = [
+      ...new Set(
+        viewer.scopes
+          .map(({ homeGroupId }) => homeGroupId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+
+    if (groupIds.length === 0) return [];
+
+    const grids = await Promise.all(
+      groupIds.map((id) => this.attendanceGridService.of(id, viewer, ATTENTION_DEPTH)),
+    );
+
+    return grids.flatMap(({ attention }) =>
+      attention.map(({ person, signal }) => ({ ...person, reason: signal.text })),
+    );
+  }
+
+  /** Ручний прапорець лишається першим: його поставила людина, а не підрахунок. */
+  private merge(
+    flagged: PersonBrief[],
+    missing: Overview['needsAttention'],
+  ): Overview['needsAttention'] {
+    const seen = new Set(flagged.map(({ id }) => id));
+
+    return [
+      ...flagged.map((person) => ({ ...person, reason: 'потребує уваги · позначив лідер' })),
+      ...missing.filter(({ id }) => !seen.has(id)),
+    ];
   }
 
   /** Свої люди: підопічні плюс ті, що в довірених областях. */

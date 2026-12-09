@@ -36,6 +36,13 @@ describe('AttendanceGridService', () => {
     gatheringFindMany.mockResolvedValue([...gatherings].reverse());
   });
 
+  const states = (cells: { state: CellState }[]) => cells.map(({ state }) => state);
+
+  const visit = (startsAt: string, name: string) => ({
+    personId: 'p1',
+    gathering: { startsAt: new Date(startsAt), homeGroup: { name } },
+  });
+
   /** Відмітки на власних зустрічах, потім гостювання в чужих. */
   const marks = (own: unknown[], visits: unknown[] = []) => {
     attendanceFindMany.mockResolvedValueOnce(own).mockResolvedValueOnce(visits);
@@ -59,7 +66,7 @@ describe('AttendanceGridService', () => {
     const { rows } = await service.of(GROUP, ADMIN);
 
     // Жовтень — ще не її група, тож це не пропуск і в знаменник не йде.
-    expect(rows[0].cells).toEqual([CellState.NOT_YET, CellState.ABSENT, CellState.PRESENT]);
+    expect(states(rows[0].cells)).toEqual([CellState.NOT_YET, CellState.ABSENT, CellState.PRESENT]);
     expect(rows[0]).toMatchObject({ present: 1, counted: 2 });
   });
 
@@ -69,13 +76,50 @@ describe('AttendanceGridService', () => {
     ]);
     marks(
       [{ gatheringId: 'g-oct', personId: 'p1', status: AttendanceStatus.PRESENT }],
-      [{ personId: 'p1', gathering: { startsAt: new Date('2026-12-04T19:00:00.000Z') } }],
+      [visit('2026-12-04T19:00:00.000Z', 'Група Софії')],
     );
 
     const { rows } = await service.of(GROUP, ADMIN);
 
-    expect(rows[0].cells).toEqual([CellState.PRESENT, CellState.UNMARKED, CellState.ELSEWHERE]);
+    expect(states(rows[0].cells)).toEqual([
+      CellState.PRESENT,
+      CellState.UNMARKED,
+      CellState.ELSEWHERE,
+    ]);
+    expect(rows[0].cells[2].groups).toEqual(['Група Софії']);
     // Гостювання не пропуск — людина була в церкві, просто не тут.
+    expect(rows[0]).toMatchObject({ present: 1, counted: 1 });
+  });
+
+  it('finds a visit made on another day of the same week', async () => {
+    // Групи зустрічаються в різні дні: своя в пʼятницю, сусідня в середу. По дню
+    // такий візит не знайшовся б зовсім, і людина читалася б як «не була».
+    personFindMany.mockResolvedValue([
+      { id: 'p1', firstName: 'Марта', lastName: null, homeGroupId: GROUP, homeGroupJoinedAt: null },
+    ]);
+    marks([], [visit('2026-12-02T19:00:00.000Z', 'Група Єгора')]);
+
+    const { rows } = await service.of(GROUP, ADMIN);
+
+    expect(rows[0].cells[2]).toEqual({
+      state: CellState.ELSEWHERE,
+      groups: ['Група Єгора'],
+    });
+  });
+
+  it('marks someone who was at both their own group and another', async () => {
+    personFindMany.mockResolvedValue([
+      { id: 'p1', firstName: 'Марта', lastName: null, homeGroupId: GROUP, homeGroupJoinedAt: null },
+    ]);
+    marks(
+      [{ gatheringId: 'g-dec', personId: 'p1', status: AttendanceStatus.PRESENT }],
+      [visit('2026-12-02T19:00:00.000Z', 'Група Єгора')],
+    );
+
+    const { rows } = await service.of(GROUP, ADMIN);
+
+    expect(rows[0].cells[2]).toEqual({ state: CellState.BOTH, groups: ['Група Єгора'] });
+    // Для своєї групи це звичайна присутність: двічі одну людину не рахуємо.
     expect(rows[0]).toMatchObject({ present: 1, counted: 1 });
   });
 
@@ -96,7 +140,11 @@ describe('AttendanceGridService', () => {
 
     expect(rows[0].isMember).toBe(false);
     // Її дата входу стосується іншої групи, тож тут нічого не штрихує.
-    expect(rows[0].cells).toEqual([CellState.UNMARKED, CellState.UNMARKED, CellState.PRESENT]);
+    expect(states(rows[0].cells)).toEqual([
+      CellState.UNMARKED,
+      CellState.UNMARKED,
+      CellState.PRESENT,
+    ]);
   });
 
   it('reports no rows when the group has never met', async () => {

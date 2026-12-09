@@ -29,6 +29,7 @@ import { FindPeopleDto } from './dto/find-people.dto';
 import { PeopleStatsDto } from './dto/people-stats.dto';
 import { SignalDto } from './dto/signal.dto';
 import { UpdatePersonDto } from './dto/update-person.dto';
+import { PersonAttendanceService } from './person-attendance.service';
 import { PersonService } from './person.service';
 import { PersonAvatarService } from './person-avatar.service';
 import { AVATAR_UPLOAD_LIMIT } from './avatar-image';
@@ -43,6 +44,7 @@ export class PersonController {
     private readonly accessService: AccessService,
     private readonly avatarService: PersonAvatarService,
     private readonly avatarStorage: AvatarStorage,
+    private readonly attendanceService: PersonAttendanceService,
   ) {}
 
   @Authorization()
@@ -119,6 +121,17 @@ export class PersonController {
     @CurrentViewer() viewer: Viewer,
   ) {
     return this.personService.signal(id, dto.note, actor, viewer);
+  }
+
+  /**
+   * Доступно тому, хто бачить людину: лічильник не пасторський шар, це те саме,
+   * що лідер і так бачить у сітці своєї групи, тільки по одній людині.
+   */
+  @Authorization()
+  @ApiOperation({ summary: 'Відвідуваність людини за останні зустрічі її групи' })
+  @Get(':id/attendance')
+  public attendance(@Param('id') id: string, @CurrentViewer() viewer: Viewer) {
+    return this.attendanceService.of(id, viewer);
   }
 
   @Authorization()

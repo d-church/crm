@@ -4,7 +4,7 @@ import { CalendarOff } from 'lucide-react';
 import { Card, Skeleton } from '@/components/ui';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
-import { CellState, getPersonName, type AttendanceGridRow } from '@/services';
+import { CellState, getPersonName, type AttendanceCell, type AttendanceGridRow } from '@/services';
 
 import { useHomeGroupAttendance } from './hooks';
 
@@ -30,6 +30,24 @@ export const HomeGroupAttendance = ({ homeGroupId }: { homeGroupId: string }) =>
           </span>
         )}
       </div>
+
+      {data && data.gatherings.length > 0 && data.rows.length > 0 && (
+        <div className="border-border-subtle flex flex-wrap items-baseline gap-x-8 gap-y-3 border-b px-5 py-4">
+          <Stat
+            value={`${data.summary.averagePresent} з ${data.summary.people}`}
+            label="приходить у середньому"
+          />
+          <Stat
+            value={`${data.summary.present} з ${data.summary.counted}`}
+            label={`відміток «був» за ${data.gatherings.length} ${meetings(data.gatherings.length)}`}
+          />
+          <Stat
+            value={`${data.attention.length}`}
+            label="потребують уваги"
+            alarming={data.attention.length > 0}
+          />
+        </div>
+      )}
 
       {error ? (
         <p className="text-destructive p-6 text-sm">{getApiErrorMessage(error)}</p>
@@ -74,7 +92,11 @@ export const HomeGroupAttendance = ({ homeGroupId }: { homeGroupId: string }) =>
               </thead>
               <tbody className="divide-border-subtle divide-y">
                 {data.rows.map((row) => (
-                  <GridRow key={row.person.id} row={row} />
+                  <GridRow
+                    key={row.person.id}
+                    row={row}
+                    alarming={data.attention.some(({ person }) => person.id === row.person.id)}
+                  />
                 ))}
               </tbody>
             </table>
@@ -90,24 +112,67 @@ export const HomeGroupAttendance = ({ homeGroupId }: { homeGroupId: string }) =>
 
           <div className="border-border-subtle flex flex-wrap gap-x-4 gap-y-2 border-t px-5 py-3">
             <Legend state={CellState.PRESENT} label="був" />
+            <Legend state={CellState.BOTH} label="був і в іншій групі" />
             <Legend state={CellState.ABSENT} label="не був" />
             <Legend state={CellState.ELSEWHERE} label="був в іншій групі" />
             <Legend state={CellState.NOT_YET} label="ще не в групі" />
             <Legend state={CellState.UNMARKED} label="не відмічено" />
           </div>
+
+          {data.attention.length > 0 && (
+            <div className="border-border-subtle border-t px-5 py-4">
+              <span className="eyebrow text-muted-foreground">Потребують уваги</span>
+              <ul className="mt-2.5 grid gap-2">
+                {data.attention.map(({ person, signal }) => (
+                  <li key={person.id} className="flex items-baseline justify-between gap-4">
+                    <Link
+                      to="/people/$personId"
+                      params={{ personId: person.id }}
+                      className="hover:text-foreground truncate text-[13.5px] hover:underline"
+                    >
+                      {getPersonName(person)}
+                    </Link>
+                    <span className="text-ink-soft shrink-0 text-[12.5px]">{signal.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
     </Card>
   );
 };
 
-const GridRow = ({ row }: { row: AttendanceGridRow }) => (
+const Stat = ({
+  value,
+  label,
+  alarming = false,
+}: {
+  value: string;
+  label: string;
+  alarming?: boolean;
+}) => (
+  <span className="flex flex-col gap-0.5">
+    <span className={cn('text-[22px] leading-none tabular-nums', alarming && 'text-destructive')}>
+      {value}
+    </span>
+    <span className="text-ink-faint text-[11.5px]">{label}</span>
+  </span>
+);
+
+/**
+ * Підсвітка йде за тим самим сигналом, що й список «Потребують уваги» внизу —
+ * окреме правило для кольору розʼїхалося б із ним у перший же день. Поки лідер
+ * веде оком по рядках, червоне імʼя він помічає раніше, ніж дочитує до низу.
+ */
+const GridRow = ({ row, alarming }: { row: AttendanceGridRow; alarming: boolean }) => (
   <tr>
     <td className="max-w-[14rem] truncate px-5 py-1.5">
       <Link
         to="/people/$personId"
         params={{ personId: row.person.id }}
-        className="hover:text-foreground hover:underline"
+        className={cn('hover:underline', alarming ? 'text-destructive' : 'hover:text-foreground')}
       >
         {getPersonName(row.person)}
       </Link>
@@ -116,7 +181,7 @@ const GridRow = ({ row }: { row: AttendanceGridRow }) => (
     {row.cells.map((cell, index) => (
       <td key={index} className="px-1 py-1.5">
         <span className="flex justify-center">
-          <Cell state={cell} />
+          <Cell cell={cell} />
         </span>
       </td>
     ))}
@@ -133,6 +198,8 @@ const GridRow = ({ row }: { row: AttendanceGridRow }) => (
  */
 const CELL_STYLE: Record<CellState, string> = {
   [CellState.PRESENT]: 'bg-primary border-primary',
+  // Заливка плюс кільце: присутність, у якої є продовження в іншій групі.
+  [CellState.BOTH]: 'bg-primary border-primary ring-1 ring-primary ring-offset-1 ring-offset-card',
   [CellState.ABSENT]: 'border-border-muted',
   [CellState.ELSEWHERE]: 'border-primary border-2',
   [CellState.NOT_YET]:
@@ -143,20 +210,27 @@ const CELL_STYLE: Record<CellState, string> = {
 
 const CELL_LABEL: Record<CellState, string> = {
   [CellState.PRESENT]: 'був',
+  [CellState.BOTH]: 'був і тут, і в іншій групі',
   [CellState.ABSENT]: 'не був',
   [CellState.ELSEWHERE]: 'був в іншій групі',
   [CellState.NOT_YET]: 'ще не в групі',
   [CellState.UNMARKED]: 'не відмічено',
 };
 
-const Cell = ({ state }: { state: CellState }) => (
+/** У підказці — не лише стан, а й назви груп: інакше «ще десь» нічого не варте. */
+const cellTitle = ({ state, groups }: AttendanceCell): string =>
+  groups.length === 0 ? CELL_LABEL[state] : `${CELL_LABEL[state]}: ${groups.join(', ')}`;
+
+const Cell = ({ cell }: { cell: AttendanceCell }) => (
   <span
-    title={CELL_LABEL[state]}
-    aria-label={CELL_LABEL[state]}
+    title={cellTitle(cell)}
+    aria-label={cellTitle(cell)}
     role="img"
-    className={cn('grid size-3.5 place-items-center rounded-full border', CELL_STYLE[state])}
+    className={cn('grid size-3.5 place-items-center rounded-full border', CELL_STYLE[cell.state])}
   >
-    {state === CellState.UNMARKED && <span className="bg-border-muted block size-1 rounded-full" />}
+    {cell.state === CellState.UNMARKED && (
+      <span className="bg-border-muted block size-1 rounded-full" />
+    )}
   </span>
 );
 
@@ -173,3 +247,10 @@ const Legend = ({ state, label }: { state: CellState; label: string }) => (
 
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+
+const meetings = (count: number): string => {
+  if (count % 10 === 1 && count % 100 !== 11) return 'зустріч';
+  if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) return 'зустрічі';
+
+  return 'зустрічей';
+};
