@@ -13,6 +13,7 @@ import type { Person } from '@/services';
 
 import { useUpdatePerson } from './hooks';
 import { InlineField } from './inline-field';
+import { PersonAttendanceSection } from './person-attendance-section';
 import { PersonCareSection } from './person-care-section';
 import { PersonChurchLifeSection } from './person-church-life-section';
 import { PersonChurchRoles } from './person-church-roles-section';
@@ -70,6 +71,7 @@ export const PersonDetails = ({ person }: { person: Person }) => {
       </div>
 
       <div className="grid gap-4">
+        <PersonAttendanceSection person={person} />
         <PersonCareSection person={person} />
         <PersonChurchLifeSection person={person} />
         {groups('side')}

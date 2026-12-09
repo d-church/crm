@@ -19,6 +19,7 @@ import {
   peopleStatsQueryOptions,
   personCaresQueryOptions,
   personQueryOptions,
+  personAttendanceQueryOptions,
   personTimelineQueryOptions,
 } from './queries';
 import type { PersonPayload } from './person-form';
@@ -35,6 +36,8 @@ export const usePersonChoices = () => useQuery(peopleChoicesQueryOptions());
 export const usePerson = (id: string) => useQuery(personQueryOptions(id));
 
 export const usePersonTimeline = (id: string) => useQuery(personTimelineQueryOptions(id));
+
+export const usePersonAttendance = (id: string) => useQuery(personAttendanceQueryOptions(id));
 
 /** Чистка журналу впливає лише на хронологію, тож оновлюємо саме її. */
 export const useRemoveActivities = (personId: string) => {

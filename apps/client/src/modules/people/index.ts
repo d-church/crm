@@ -21,6 +21,7 @@ export * from './people-stats';
 export * from './people-table';
 export * from './person-dialog';
 export * from './inline-field';
+export * from './person-attendance-section';
 export * from './person-care-section';
 export * from './person-personal-section';
 export * from './person-signal-card';

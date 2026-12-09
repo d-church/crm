@@ -69,7 +69,18 @@ function OverviewPage() {
           </Card>
 
           <Card title="Потребують уваги" icon={<HeartHandshake className="size-4" />}>
-            <PeopleList people={overview.needsAttention} empty="Нікого не позначено" />
+            {overview.needsAttention.length === 0 ? (
+              <Empty>Нікого не позначено, пропусків теж немає</Empty>
+            ) : (
+              <ul className="grid gap-1">
+                {overview.needsAttention.map((person) => (
+                  <li key={person.id} className="grid">
+                    <PersonLink person={person} />
+                    <span className="text-destructive text-[11.5px]">{person.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <Card title="Прострочені кроки" icon={<CircleAlert className="size-4" />}>

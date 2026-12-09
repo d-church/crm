@@ -32,6 +32,8 @@ export interface HomeGroup {
  */
 export const CellState = {
   PRESENT: 'PRESENT',
+  /** Був і в своїй, і в чужій того тижня. Для своєї групи — звичайна присутність. */
+  BOTH: 'BOTH',
   ABSENT: 'ABSENT',
   ELSEWHERE: 'ELSEWHERE',
   NOT_YET: 'NOT_YET',
@@ -40,14 +42,34 @@ export const CellState = {
 
 export type CellState = (typeof CellState)[keyof typeof CellState];
 
+/** Клітинка несе і назви чужих груп, у яких людина була того тижня. */
+export interface AttendanceCell {
+  state: CellState;
+  groups: string[];
+}
+
 export interface AttendanceGridRow {
   person: PersonChoice;
   joinedAt: string | null;
   /** Лідер зазвичай не числиться учасником своєї групи, але в сітці він є. */
   isMember: boolean;
-  cells: CellState[];
+  cells: AttendanceCell[];
   present: number;
   /** Скільки зустрічей пішло в знаменник: гостювання й «ще не в групі» не йдуть. */
+  counted: number;
+}
+
+/** Хто потребує уваги й чому — фраза приходить із сервера готовою. */
+export interface AttendanceAttention {
+  person: PersonChoice;
+  signal: { kind: string; text: string };
+}
+
+export interface AttendanceSummary {
+  /** Скільки людей приходить у середньому, з кількох у групі. */
+  averagePresent: number;
+  people: number;
+  present: number;
   counted: number;
 }
 
@@ -56,6 +78,8 @@ export interface AttendanceGrid {
   /** `backfilled` — зустріч до переходу на повне відмічання. */
   gatherings: { id: string; startsAt: string; backfilled: boolean }[];
   rows: AttendanceGridRow[];
+  attention: AttendanceAttention[];
+  summary: AttendanceSummary;
 }
 
 class HomeGroupServiceClass extends RestService<HomeGroup> {

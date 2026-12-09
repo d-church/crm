@@ -23,6 +23,15 @@ export interface Statistics {
   /** Рух за останні 12 місяців — по всіх, а не лише по активних. */
   year: { arrived: number; baptized: number; becameMembers: number; left: number };
   filled: { birthDate: number; phone: number; community: number; firstVisit: number };
+  /** Останній тиждень домашніх груп. `null`, якщо зустрічей ще не було. */
+  homeGroupWeek: {
+    from: string;
+    to: string;
+    /** Людей, а не відміток: хто був у двох групах, порахований один раз. */
+    people: number;
+    inSeveralGroups: number;
+    groups: number;
+  } | null;
 }
 
 class StatisticsServiceClass extends ApiService {

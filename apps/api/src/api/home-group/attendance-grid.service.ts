@@ -1,9 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
-import { AttendanceStatus, Prisma } from '@generated/prisma/client';
+import { AttendanceStatus, PersonGender, Prisma } from '@generated/prisma/client';
 import { narrow, visibilityFor, type Viewer } from '@/api/access/visibility';
 import { FULL_MARKING_SINCE } from '@/api/gathering/full-marking';
 import { PrismaService } from '@/infra/prisma/prisma.service';
+
+import { signalFor, type AttendanceSignal } from './attendance-signals';
 
 /** Скільки останніх зустрічей показуємо за замовчуванням. */
 const DEFAULT_DEPTH = 8;
@@ -17,12 +19,17 @@ const MAX_DEPTH = 24;
  * і він не рахується. Друге — лідер не відмітив; з переходом на повне відмічання
  * такі клітинки лишилися тільки в минулому.
  *
- * `ELSEWHERE` — людина того дня була в іншій домашній групі. Головна користь не
- * тій групі, що прийняла гостя, а тій, з якої він прийшов: без цього стану лідер
- * бачив би порожнечу й думав, що втрачає людину.
+ * `ELSEWHERE` — людина того тижня була в іншій домашній групі, а в своїй ні.
+ * Головна користь не тій групі, що прийняла гостя, а тій, з якої він прийшов:
+ * без цього стану лідер бачив би порожнечу й думав, що втрачає людину.
+ *
+ * `BOTH` — була і в своїй, і в чужій. Для своєї групи це звичайна присутність і
+ * рахується як присутність; окремий стан потрібен, щоб друга група не зникала
+ * з очей: людина, яка ходить у дві, — це не те саме, що людина, яка ходить в одну.
  */
 export const CellState = {
   PRESENT: 'PRESENT',
+  BOTH: 'BOTH',
   ABSENT: 'ABSENT',
   ELSEWHERE: 'ELSEWHERE',
   NOT_YET: 'NOT_YET',
@@ -30,6 +37,26 @@ export const CellState = {
 } as const;
 
 export type CellState = (typeof CellState)[keyof typeof CellState];
+
+/** Чи рахується клітинка як «був» — у чисельнику відсотка. */
+export const isPresent = (state: CellState): boolean =>
+  state === CellState.PRESENT || state === CellState.BOTH;
+
+/**
+ * Понеділок того тижня, якому належить дата, в UTC.
+ *
+ * Чужі візити зіставляємо по тижню, а не по дню: групи зустрічаються в різні
+ * дні — одні в пʼятницю, інші в середу. По дню учасниця пʼятничної групи, яка в
+ * середу сходила до сусідів, виглядала б так, ніби просто не прийшла.
+ */
+export const weekOf = (date: Date): string => {
+  const monday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+
+  // getUTCDay вважає неділю нулем, а тиждень у нас починається з понеділка.
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+
+  return monday.toISOString().slice(0, 10);
+};
 
 @Injectable()
 export class AttendanceGridService {
@@ -75,6 +102,9 @@ export class AttendanceGridService {
           id: true,
           firstName: true,
           lastName: true,
+          // Стать потрібна сигналам: «не була» чи «не був» — мову не обійти.
+          // У відповідь вона не йде, сітці вона ні до чого.
+          gender: true,
           homeGroupId: true,
           homeGroupJoinedAt: true,
         },
@@ -90,7 +120,7 @@ export class AttendanceGridService {
       .map((gathering) => ({ ...gathering, backfilled: gathering.startsAt < FULL_MARKING_SINCE }));
 
     if (ordered.length === 0 || people.length === 0) {
-      return { homeGroup, gatherings: ordered, rows: [] };
+      return { homeGroup, gatherings: ordered, rows: [], attention: [], summary: EMPTY_SUMMARY };
     }
 
     const [marks, elsewhere] = await Promise.all([
@@ -107,33 +137,48 @@ export class AttendanceGridService {
 
     const byCell = new Map(marks.map((m) => [`${m.gatheringId}:${m.personId}`, m.status]));
 
+    const tally = people.map(({ homeGroupJoinedAt, homeGroupId: memberOf, ...person }) => {
+      // Дата входу стосується тієї групи, в якій людина числиться. Для лідера,
+      // який у цій групі не учасник, вона нічого про цю сітку не каже.
+      const joinedAt = memberOf === homeGroupId ? homeGroupJoinedAt : null;
+      const cells = ordered.map((gathering) =>
+        this.cellFor({ gathering, person, homeGroupJoinedAt: joinedAt, byCell, elsewhere }),
+      );
+
+      // У знаменник ідуть лише зустрічі, де людина справді могла бути й ми це
+      // знаємо. Гостювання замість своєї групи не пропуск: людина була в церкві,
+      // просто не тут, тож воно не псує відсоток ні вгору, ні вниз.
+      const counted = cells.filter(
+        ({ state }) => isPresent(state) || state === CellState.ABSENT,
+      ).length;
+
+      return {
+        person,
+        joinedAt,
+        isMember: memberOf === homeGroupId,
+        cells,
+        present: cells.filter(({ state }) => isPresent(state)).length,
+        counted,
+      };
+    });
+
+    // Сигнали рахуємо лише по учасниках: лідер у сітці є, але «лідер не був
+    // двічі поспіль» — не той рядок, який комусь треба бачити в огляді.
+    const attention = tally
+      .filter(({ isMember }) => isMember)
+      .map((row) => {
+        const signal = signalFor(row, ordered);
+
+        return signal === null ? null : { person: strip(row.person), signal };
+      })
+      .filter((entry): entry is AttendanceAttention => entry !== null);
+
     return {
       homeGroup,
       gatherings: ordered,
-      rows: people.map(({ homeGroupJoinedAt, homeGroupId: memberOf, ...person }) => {
-        // Дата входу стосується тієї групи, в якій людина числиться. Для лідера,
-        // який у цій групі не учасник, вона нічого про цю сітку не каже.
-        const joinedAt = memberOf === homeGroupId ? homeGroupJoinedAt : null;
-        const cells = ordered.map((gathering) =>
-          this.cellFor({ gathering, person, homeGroupJoinedAt: joinedAt, byCell, elsewhere }),
-        );
-
-        // У знаменник ідуть лише зустрічі, де людина справді могла бути й ми це
-        // знаємо. Гостювання в іншій групі не пропуск: людина була в церкві,
-        // просто не тут, тож воно не псує відсоток ні вгору, ні вниз.
-        const counted = cells.filter(
-          (cell) => cell === CellState.PRESENT || cell === CellState.ABSENT,
-        ).length;
-
-        return {
-          person,
-          joinedAt,
-          isMember: memberOf === homeGroupId,
-          cells,
-          present: cells.filter((cell) => cell === CellState.PRESENT).length,
-          counted,
-        };
-      }),
+      rows: tally.map(({ person, ...rest }) => ({ person: strip(person), ...rest })),
+      attention,
+      summary: summaryOf(tally, ordered.length),
     };
   }
 
@@ -148,66 +193,143 @@ export class AttendanceGridService {
     person: { id: string };
     homeGroupJoinedAt: Date | null;
     byCell: Map<string, AttendanceStatus>;
-    elsewhere: Set<string>;
-  }): CellState {
+    elsewhere: Map<string, string[]>;
+  }): AttendanceCell {
     const day = gathering.startsAt.toISOString().slice(0, 10);
 
     if (homeGroupJoinedAt !== null && day < homeGroupJoinedAt.toISOString().slice(0, 10)) {
-      return CellState.NOT_YET;
+      return { state: CellState.NOT_YET, groups: [] };
     }
 
     const mark = byCell.get(`${gathering.id}:${person.id}`);
+    const groups = elsewhere.get(`${weekOf(gathering.startsAt)}:${person.id}`) ?? [];
 
-    if (mark === AttendanceStatus.PRESENT) return CellState.PRESENT;
-    if (elsewhere.has(`${day}:${person.id}`)) return CellState.ELSEWHERE;
+    if (mark === AttendanceStatus.PRESENT) {
+      return { state: groups.length > 0 ? CellState.BOTH : CellState.PRESENT, groups };
+    }
 
-    return mark === AttendanceStatus.ABSENT ? CellState.ABSENT : CellState.UNMARKED;
+    if (groups.length > 0) return { state: CellState.ELSEWHERE, groups };
+
+    return {
+      state: mark === AttendanceStatus.ABSENT ? CellState.ABSENT : CellState.UNMARKED,
+      groups: [],
+    };
   }
 
   /**
-   * Хто з цих людей був того ж дня в чужій домашній групі. Ключ — день і людина:
-   * зустрічі різних груп збігаються датою, а не часом.
+   * Де ще ці люди були того тижня — назвами груп.
+   *
+   * Ключ — тиждень і людина, а не день: групи зустрічаються в різні дні, і по
+   * дню візит до сусідів у середу просто не знайшовся б для пʼятничної сітки.
+   * Групи, що зустрічаються двічі на тиждень, тут поки не трапляються; якби
+   * трапились, один візит підсвітився б на обох їхніх зустрічах того тижня.
    */
   private async elsewhereOn(
     gatherings: { startsAt: Date }[],
     personIds: string[],
     homeGroupId: string,
-  ): Promise<Set<string>> {
-    const days = gatherings.map(({ startsAt }) => startsAt.toISOString().slice(0, 10));
+  ): Promise<Map<string, string[]>> {
+    const weeks = gatherings.map(({ startsAt }) => weekOf(startsAt)).sort();
+    const last = new Date(`${weeks[weeks.length - 1]}T00:00:00.000Z`);
+
+    last.setUTCDate(last.getUTCDate() + 7);
+
     const span: Prisma.AttendanceWhereInput = {
       personId: { in: personIds },
       status: AttendanceStatus.PRESENT,
       gathering: {
         homeGroupId: { not: homeGroupId },
-        startsAt: {
-          gte: new Date(`${days[0]}T00:00:00.000Z`),
-          lt: new Date(`${days[days.length - 1]}T23:59:59.999Z`),
-        },
+        startsAt: { gte: new Date(`${weeks[0]}T00:00:00.000Z`), lt: last },
       },
     };
 
     const visits = await this.prismaService.attendance.findMany({
       where: span,
-      select: { personId: true, gathering: { select: { startsAt: true } } },
+      select: {
+        personId: true,
+        gathering: { select: { startsAt: true, homeGroup: { select: { name: true } } } },
+      },
     });
 
-    return new Set(
-      visits.map(
-        ({ personId, gathering }) => `${gathering.startsAt.toISOString().slice(0, 10)}:${personId}`,
-      ),
-    );
+    const byWeek = new Map<string, string[]>();
+
+    for (const { personId, gathering } of visits) {
+      const key = `${weekOf(gathering.startsAt)}:${personId}`;
+      const names = byWeek.get(key) ?? [];
+      const name = gathering.homeGroup?.name;
+
+      // Одну й ту саму групу двічі за тиждень не повторюємо.
+      if (name !== undefined && !names.includes(name)) byWeek.set(key, [...names, name]);
+    }
+
+    return byWeek;
   }
 }
+
+/** Стать лишається всередині сервісу: вона потрібна сигналам, а не сітці. */
+const strip = ({ id, firstName, lastName }: PersonRow): AttendanceGridRow['person'] => ({
+  id,
+  firstName,
+  lastName,
+});
+
+const EMPTY_SUMMARY: AttendanceSummary = { averagePresent: 0, people: 0, present: 0, counted: 0 };
+
+/**
+ * Три числа над сіткою.
+ *
+ * Рахуємо по учасниках: лідер у сітці є, але в «приходить у середньому» він не
+ * йде — інакше група з одного учасника й лідера виглядала б удвічі більшою.
+ */
+const summaryOf = (rows: InnerRow[], gatheringCount: number): AttendanceSummary => {
+  const members = rows.filter(({ isMember }) => isMember);
+  const present = members.reduce((sum, row) => sum + row.present, 0);
+
+  return {
+    averagePresent: gatheringCount === 0 ? 0 : Math.round(present / gatheringCount),
+    people: members.length,
+    present,
+    counted: members.reduce((sum, row) => sum + row.counted, 0),
+  };
+};
+
+type PersonRow = {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  gender: PersonGender | null;
+};
+
+type InnerRow = Omit<AttendanceGridRow, 'person'> & { person: PersonRow };
+
+/** Клітинка знає не лише стан: для чужих груп вона несе і їхні назви. */
+export type AttendanceCell = { state: CellState; groups: string[] };
 
 export type AttendanceGridRow = {
   person: { id: string; firstName: string; lastName: string | null };
   joinedAt: Date | null;
   /** Лідер зазвичай не числиться учасником своєї групи, але в сітці він є. */
   isMember: boolean;
-  cells: CellState[];
+  cells: AttendanceCell[];
   /** Скільки разів був. */
   present: number;
   /** З кількох зустрічей це рахується — гостювання й «ще не в групі» сюди не йдуть. */
+  counted: number;
+};
+
+/** Хто потребує уваги й чому — одним рядком, готовим до показу. */
+export type AttendanceAttention = {
+  person: AttendanceGridRow['person'];
+  signal: AttendanceSignal;
+};
+
+export type AttendanceSummary = {
+  /** Скільки людей приходить у середньому на зустріч. */
+  averagePresent: number;
+  /** З кількох: склад групи без лідера. */
+  people: number;
+  /** Відміток «був» і скільки клітинок узагалі рахується. */
+  present: number;
   counted: number;
 };
 
@@ -216,4 +338,6 @@ export type AttendanceGrid = {
   /** `backfilled` — зустріч старого періоду: частина «не був» там дописана. */
   gatherings: { id: string; startsAt: Date; backfilled: boolean }[];
   rows: AttendanceGridRow[];
+  attention: AttendanceAttention[];
+  summary: AttendanceSummary;
 };
