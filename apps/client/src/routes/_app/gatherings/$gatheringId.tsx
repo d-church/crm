@@ -8,6 +8,7 @@ import { Button, Input, Skeleton } from '@/components/ui';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import {
+  GatheringGuests,
   useGathering,
   useMarkAttendance,
   useRemoveGathering,
@@ -77,6 +78,25 @@ function GatheringPage() {
       ...Object.fromEntries(visible.map((entry) => [entry.id, status])),
     }));
 
+  /**
+   * Закриває залишок одним дотиком. Бере весь список, а не лише знайдене пошуком:
+   * сенс кнопки — дати можливість зберегти, а відфільтрована «решта» цього не
+   * дала б. Окремим натисканням, щоб ніхто не зберіг наосліп усю групу відсутньою.
+   */
+  const markRestAbsent = () =>
+    setDraft((current) => ({
+      ...Object.fromEntries(
+        roster
+          .filter((entry) => (current[entry.id] ?? entry.status) === null)
+          .map((entry) => [entry.id, AttendanceStatus.ABSENT]),
+      ),
+      ...current,
+    }));
+
+  // На домашній групі порожня клітинка — недороблена робота, а не невідомість:
+  // лідер заповнює список одразу після зустрічі й пам'ятає, хто був.
+  const incomplete = (gathering?.requiresFullMarking ?? false) && counts.unknown > 0;
+
   const save = async () => {
     try {
       const { saved } = await mark(changed.map(([personId, status]) => ({ personId, status })));
@@ -144,7 +164,9 @@ function GatheringPage() {
             Не був: <b>{counts.absent}</b>
           </span>
           {/* Невідмічені — це не «не був», тому рахуємо їх окремо. */}
-          <span className="text-ink-faint text-[12.5px]">Не відмічено: {counts.unknown}</span>
+          <span className={cn('text-[12.5px]', incomplete ? 'text-destructive' : 'text-ink-faint')}>
+            Не відмічено: {counts.unknown}
+          </span>
 
           <div className="relative ml-auto min-w-[12rem] flex-1">
             <Search className="text-ink-faint pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
@@ -173,6 +195,15 @@ function GatheringPage() {
           >
             Усі не були
           </button>
+          {counts.unknown > 0 && (
+            <button
+              type="button"
+              onClick={markRestAbsent}
+              className="text-ink-soft hover:text-foreground cursor-pointer text-[12px] transition-colors"
+            >
+              Решту позначити «не був»
+            </button>
+          )}
         </div>
 
         {isRosterPending ? (
@@ -220,19 +251,31 @@ function GatheringPage() {
         )}
 
         <div className="border-border-subtle flex items-center gap-3 border-t px-4 py-3">
-          <span className="text-ink-faint text-[12px]">
-            {changed.length === 0 ? 'Змін немає' : `Змінено: ${changed.length}`}
-          </span>
+          {incomplete ? (
+            <span className="text-destructive text-[12px]">
+              {counts.unknown === 1
+                ? 'Залишилось відмітити одну людину'
+                : `Залишилось відмітити: ${counts.unknown}`}
+            </span>
+          ) : (
+            <span className="text-ink-faint text-[12px]">
+              {changed.length === 0 ? 'Змін немає' : `Змінено: ${changed.length}`}
+            </span>
+          )}
           <Button
             type="button"
             className="ml-auto"
-            disabled={changed.length === 0 || isSaving}
+            disabled={changed.length === 0 || incomplete || isSaving}
             onClick={() => void save()}
           >
             {isSaving ? 'Зберігаємо…' : 'Зберегти'}
           </Button>
         </div>
       </section>
+
+      {gathering.homeGroup !== null && (
+        <GatheringGuests gatheringId={gatheringId} guestCount={gathering.guestCount} />
+      )}
     </>
   );
 }

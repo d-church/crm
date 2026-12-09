@@ -10,6 +10,8 @@ import { gatheringWhere, narrow, visibilityFor, type Viewer } from '@/api/access
 import { isAdmin } from '@/api/access/writes';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 
+import { requiresFullMarking } from './full-marking';
+
 import {
   CreateGatheringDto,
   FindGatheringsDto,
@@ -30,6 +32,9 @@ const GATHERING_INCLUDE = {
 } as const satisfies Prisma.GatheringInclude;
 
 const PERSON_BRIEF = { id: true, firstName: true, lastName: true } as const;
+
+/** Дата без часу — для порівняння з полями `@db.Date`. */
+const dayOf = (date: Date): Date => new Date(date.toISOString().slice(0, 10));
 
 /**
  * Календар зібрань і відмітки присутності.
@@ -84,6 +89,7 @@ export class GatheringService {
     return gatherings.map((gathering) => ({
       ...gathering,
       presentCount: present.get(gathering.id) ?? 0,
+      requiresFullMarking: requiresFullMarking(gathering),
     }));
   }
 
@@ -130,13 +136,13 @@ export class GatheringService {
       ),
     );
 
-    return created;
+    return this.withPresentCounts(created);
   }
 
   public async update(id: string, dto: UpdateGatheringDto, viewer: Viewer): Promise<Gathering> {
     await this.findOne(id, viewer);
 
-    return this.prismaService.gathering.update({
+    const updated = await this.prismaService.gathering.update({
       where: { id },
       data: {
         ...(dto.typeId === undefined ? {} : { typeId: dto.typeId }),
@@ -147,6 +153,9 @@ export class GatheringService {
       },
       include: GATHERING_INCLUDE,
     });
+    const [withCount] = await this.withPresentCounts([updated]);
+
+    return withCount;
   }
 
   public async remove(id: string, viewer: Viewer): Promise<Gathering> {
@@ -163,12 +172,15 @@ export class GatheringService {
    * не міг би відмітити власну присутність на загальноцерковному.
    */
   public async roster(id: string, viewer: Viewer): Promise<RosterEntry[]> {
-    const gathering = await this.findOne(id, viewer);
+    return this.rosterOf(await this.findOne(id, viewer), viewer);
+  }
+
+  private async rosterOf(gathering: Gathering, viewer: Viewer): Promise<RosterEntry[]> {
     const { rows } = visibilityFor(viewer);
 
     const scoped = this.scopeOf(gathering);
     // На зібранні групи чи служіння відмічають її учасників, а не всіх своїх.
-    const belongs = scoped ? this.membersOf(scoped) : {};
+    const belongs = scoped ? this.membersOf(scoped, gathering.startsAt) : {};
     const where =
       rows === undefined
         ? belongs
@@ -183,7 +195,7 @@ export class GatheringService {
         orderBy: [{ lastName: { sort: 'asc', nulls: 'last' } }, { firstName: 'asc' }],
       }),
       this.prismaService.attendance.findMany({
-        where: { gatheringId: id },
+        where: { gatheringId: gathering.id },
         select: { personId: true, status: true },
       }),
     ]);
@@ -219,8 +231,12 @@ export class GatheringService {
     viewer: Viewer,
     markedBy: { id: string | null; name: string },
   ): Promise<{ saved: number }> {
-    const allowed = new Set((await this.roster(id, viewer)).map((entry) => entry.id));
+    const gathering = await this.findOne(id, viewer);
+    const roster = await this.rosterOf(gathering, viewer);
+    const allowed = new Set(roster.map((entry) => entry.id));
     const permitted = marks.filter((mark) => allowed.has(mark.personId));
+
+    this.assertComplete(gathering, roster, permitted);
 
     if (permitted.length === 0) return { saved: 0 };
 
@@ -241,6 +257,43 @@ export class GatheringService {
     );
 
     return { saved: permitted.length };
+  }
+
+  /**
+   * На домашній групі не можна лишити людину без відмітки.
+   *
+   * Лідери заповнюють список одразу після зустрічі й пам'ятають, хто був, тому
+   * порожня клітинка — не «невідомо», а недороблена робота. Раніше зберегти
+   * можна було будь-який набір: лідер відмічав тільки присутніх, і його група
+   * показувала 100% відвідуваності, тоді як сумлінна — 50%.
+   *
+   * Перевіряємо проти списку самого користувача: хто бачить усю групу, той
+   * відповідає за всю групу, а хто бачить одну людину — лише за неї.
+   *
+   * Старі зустрічі під правило не підпадають. Інакше лідер, який прийшов
+   * виправити одну відмітку за жовтень, не зміг би зберегти, поки не відтворить
+   * з пам'яті всю зустріч двомісячної давнини — те саме вгадування, якого ми
+   * й позбуваємось.
+   */
+  private assertComplete(
+    gathering: Gathering,
+    roster: RosterEntry[],
+    marks: MarkAttendanceDto['marks'],
+  ): void {
+    if (!requiresFullMarking(gathering)) return;
+
+    const submitted = new Map(marks.map(({ personId, status }) => [personId, status]));
+    const missing = roster.filter(
+      (entry) => (submitted.get(entry.id) ?? entry.status) === null,
+    ).length;
+
+    if (missing > 0) {
+      throw new BadRequestException(
+        missing === 1
+          ? 'Одну людину не відмічено. На домашній групі треба відмітити всіх'
+          : `Не відмічено людей: ${missing}. На домашній групі треба відмітити всіх`,
+      );
+    }
   }
 
   /** Область зібрання — рівно одне посилання або жодного. */
@@ -284,14 +337,20 @@ export class GatheringService {
     return null;
   }
 
-  /** Хто вважається учасником області зібрання. */
-  private membersOf({ key, id }: { key: Scope; id: string }): Prisma.PersonWhereInput {
+  /** Хто вважається учасником області зібрання на її дату. */
+  private membersOf({ key, id }: { key: Scope; id: string }, on: Date): Prisma.PersonWhereInput {
     switch (key) {
       case 'communityId':
         return { communities: { some: { id } } };
 
       case 'homeGroupId':
-        return { homeGroupId: id };
+        // Склад групи беремо на дату зустрічі, а не на сьогодні. Кого привели
+        // пізніше — той цієї зустрічі не пропускав, тож і відмічати його на ній
+        // нічого: інакше кожен новачок одразу отримує чергу вигаданих пропусків.
+        return {
+          homeGroupId: id,
+          OR: [{ homeGroupJoinedAt: null }, { homeGroupJoinedAt: { lte: dayOf(on) } }],
+        };
 
       case 'trainingId':
         return { trainings: { some: { id } } };
@@ -321,6 +380,8 @@ type Scope = (typeof SCOPE_KEYS)[number];
 export type Gathering = Prisma.GatheringGetPayload<{ include: typeof GATHERING_INCLUDE }> & {
   /** Скільки людей було. Рахується окремо від загальної кількості відміток. */
   presentCount?: number;
+  /** Чи треба відмітити всіх, перш ніж зберегти. Рахує сервер — дата правила одна. */
+  requiresFullMarking?: boolean;
 };
 
 export type AttendanceEntry = {

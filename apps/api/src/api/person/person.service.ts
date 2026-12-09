@@ -87,13 +87,24 @@ export class PersonService {
       include: PERSON_INCLUDE,
     });
 
+    // Створення людини одразу в групі нічим не відрізняється від переведення в неї:
+    // лідер так само стає попечителем, і дата входу так само потрібна.
+    if (person.homeGroupId !== null) {
+      await this.syncHomeGroupMembership([person.id], null, person.homeGroupId);
+    }
+
     await this.activityService.log(
       person.id,
       [{ kind: ActivityKind.PERSON_CREATED, subject: 'person' }],
       actor,
     );
 
-    return person;
+    return person.homeGroupId === null
+      ? person
+      : await this.prismaService.person.findUniqueOrThrow({
+          where: { id: person.id },
+          include: PERSON_INCLUDE,
+        });
   }
 
   public async findAll(query: FindPeopleDto, viewer: Viewer): Promise<PaginatedPeople> {
@@ -326,7 +337,7 @@ export class PersonService {
         // Опіка лідера групи ходить за участю — інакше людина лишилася б під
         // наглядом того, хто її вже не веде.
         for (const [groupId, ids] of groupBy(previous)) {
-          await this.syncHomeGroupCare(ids, groupId, homeGroupId);
+          await this.syncHomeGroupMembership(ids, groupId, homeGroupId);
         }
 
         return { affected: count };
@@ -569,7 +580,7 @@ export class PersonService {
     if (ministries !== undefined) await this.syncMinistryAssignments(id, ministries ?? []);
 
     if (personDto.homeGroupId !== undefined) {
-      await this.syncHomeGroupCare([id], before.homeGroupId, personDto.homeGroupId ?? null);
+      await this.syncHomeGroupMembership([id], before.homeGroupId, personDto.homeGroupId ?? null);
     }
 
     const after = await this.findOne(id, viewer);
@@ -606,16 +617,29 @@ export class PersonService {
   }
 
   /**
-   * Лідер домашньої групи — попечитель її учасників за самим фактом участі.
-   * Тому при переході опіка старого лідера закривається, нового — відкривається.
+   * Що тягнеться за зміною домашньої групи.
+   *
+   * Перше — опіка: лідер групи є попечителем її учасників за самим фактом участі,
+   * тому при переході опіка старого лідера закривається, нового — відкривається.
    * Призначену вручну опіку це не чіпає: у неї інше походження.
+   *
+   * Друге — дата входу. Без неї відвідуваність бреше: зустрічі, що були до приходу
+   * людини, читалися б як її пропуски, і новачок виглядав би як той, хто зникає.
    */
-  private async syncHomeGroupCare(
+  private async syncHomeGroupMembership(
     personIds: string[],
     previousGroupId: string | null,
     nextGroupId: string | null,
   ): Promise<void> {
     if (previousGroupId === nextGroupId) return;
+
+    await this.prismaService.person.updateMany({
+      where: { id: { in: personIds } },
+      data: {
+        homeGroupJoinedAt:
+          nextGroupId === null ? null : new Date(new Date().toISOString().slice(0, 10)),
+      },
+    });
 
     const leaderOf = async (groupId: string | null) =>
       groupId === null
