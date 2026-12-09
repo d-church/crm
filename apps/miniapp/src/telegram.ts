@@ -108,8 +108,12 @@ export const applyTheme = (): void => {
   if (app === null) return;
 
   const root = document.documentElement;
-  const { bg_color: bg, text_color: text, hint_color: hint, secondary_bg_color: second } =
-    app.themeParams;
+  const {
+    bg_color: bg,
+    text_color: text,
+    hint_color: hint,
+    secondary_bg_color: second,
+  } = app.themeParams;
 
   if (bg) root.style.setProperty('--tg-bg', bg);
   if (text) root.style.setProperty('--tg-text', text);

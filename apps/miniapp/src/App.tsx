@@ -44,9 +44,7 @@ export const App = () => {
   if (!ready) return <Message text="Заходимо…" />;
 
   if (screen.name === 'marking') {
-    return (
-      <Marking gathering={screen.gathering} onDone={() => setScreen({ name: 'list' })} />
-    );
+    return <Marking gathering={screen.gathering} onDone={() => setScreen({ name: 'list' })} />;
   }
 
   return <GatheringList onPick={(gathering) => setScreen({ name: 'marking', gathering })} />;

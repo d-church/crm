@@ -24,6 +24,16 @@ export type Gathering = {
   _count?: { attendances: number };
 };
 
+/** Гість зустрічі. Більшого про нього лідеру й не показують — картка не відкривається. */
+export type Guest = {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  homeGroupName: string | null;
+};
+
+export type Gender = 'MALE' | 'FEMALE';
+
 export const personName = ({
   firstName,
   lastName,

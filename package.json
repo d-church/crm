@@ -51,6 +51,10 @@
       "prettier --write",
       "bash -c 'cd apps/client && ./node_modules/.bin/eslint --fix --no-warn-ignored \"$@\"' _"
     ],
+    "apps/miniapp/**/*.{ts,tsx}": [
+      "prettier --write",
+      "bash -c 'cd apps/miniapp && ./node_modules/.bin/eslint --fix --no-warn-ignored \"$@\"' _"
+    ],
     "packages/**/*.ts": "prettier --write"
   }
 }

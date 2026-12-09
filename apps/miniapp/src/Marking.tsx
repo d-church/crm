@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api, ApiError } from './api';
+import { Guests } from './Guests';
 import { useMainButton } from './useMainButton';
 import { cheer, complain, guardClosing, tap } from './telegram';
 import { personName, type Gathering, type RosterEntry, type Status } from './types';
@@ -14,13 +15,7 @@ import { personName, type Gathering, type RosterEntry, type Status } from './typ
  */
 const BUFFER_KEY = (gatheringId: string) => `tg.marks.${gatheringId}`;
 
-export const Marking = ({
-  gathering,
-  onDone,
-}: {
-  gathering: Gathering;
-  onDone: () => void;
-}) => {
+export const Marking = ({ gathering, onDone }: { gathering: Gathering; onDone: () => void }) => {
   const [roster, setRoster] = useState<RosterEntry[] | null>(null);
   const [marks, setMarks] = useState<Record<string, Status>>({});
   const [error, setError] = useState<string | null>(null);
@@ -53,13 +48,10 @@ export const Marking = ({
 
   useEffect(() => guardClosing(dirty), [dirty]);
 
-  const set = useCallback(
-    (personId: string, status: Status) => {
-      tap();
-      setMarks((current) => ({ ...current, [personId]: status }));
-    },
-    [],
-  );
+  const set = useCallback((personId: string, status: Status) => {
+    tap();
+    setMarks((current) => ({ ...current, [personId]: status }));
+  }, []);
 
   const fill = useCallback(
     (status: Status, onlyEmpty: boolean) => {
@@ -167,6 +159,8 @@ export const Marking = ({
               </li>
             ))}
           </ul>
+
+          <Guests gatheringId={gathering.id} />
         </>
       )}
 
