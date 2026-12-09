@@ -6,6 +6,8 @@ import { toChurchDay, toMonthDay } from '@/api/person/filter/people-filter';
 import { segmentWhere } from '@/api/person/filter/segment';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 
+import { HomeGroupWeekService, type HomeGroupWeek } from './home-group-week.service';
+
 /** Вікові групи церкви: діти, підлітки, молодь, і далі десятиліттями життя. */
 const AGE_GROUPS = [
   { label: 'до 12', from: 0, to: 12 },
@@ -49,6 +51,8 @@ export type Statistics = {
   year: { arrived: number; baptized: number; becameMembers: number; left: number };
   /** Заповненість полів, від якої залежить чесність цифр вище. */
   filled: { birthDate: number; phone: number; community: number; firstVisit: number };
+  /** Останній тиждень домашніх груп. `null`, якщо зустрічей ще не було. */
+  homeGroupWeek: HomeGroupWeek | null;
 };
 
 const GENDER_LABELS: Record<PersonGender, string> = {
@@ -73,7 +77,10 @@ const MEMBERSHIP_LABELS: Record<MembershipStatus, string> = {
  */
 @Injectable()
 export class StatisticsService {
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    private readonly homeGroupWeekService: HomeGroupWeekService,
+  ) {}
 
   public async forViewer(viewer: Viewer, segment?: string, now = new Date()): Promise<Statistics> {
     const today = toChurchDay(now);
@@ -89,8 +96,8 @@ export class StatisticsService {
       AND: [everyone, { activity: ActivityState.ACTIVE }],
     };
 
-    const [people, inMinistry, inHomeGroup, withCaregiver, withCommunity, year] = await Promise.all(
-      [
+    const [people, inMinistry, inHomeGroup, withCaregiver, withCommunity, year, homeGroupWeek] =
+      await Promise.all([
         this.prismaService.person.findMany({
           where: active,
           select: {
@@ -115,8 +122,8 @@ export class StatisticsService {
           where: { AND: [active, { communities: { some: {} } }] },
         }),
         this.yearFlow(everyone, yearAgo),
-      ],
-    );
+        this.homeGroupWeekService.of(viewer, now),
+      ] as const);
 
     return {
       active: people.length,
@@ -142,6 +149,7 @@ export class StatisticsService {
         community: withCommunity,
         firstVisit: people.filter(({ firstVisitAt }) => firstVisitAt !== null).length,
       },
+      homeGroupWeek,
     };
   }
 

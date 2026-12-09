@@ -48,6 +48,12 @@ export const personQueryOptions = (id: string) =>
     refetchOnWindowFocus: true,
   });
 
+export const personAttendanceQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...PERSON_KEY, id, 'attendance'] as const,
+    queryFn: () => PersonService.attendance(id),
+  });
+
 export const personCaresQueryOptions = (id: string) =>
   queryOptions({
     queryKey: [...PERSON_KEY, id, 'cares'] as const,

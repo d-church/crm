@@ -21,6 +21,7 @@ import {
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDateTime, getFullName, getInitials } from '@/lib/format';
 import { ME_QUERY_KEY, useAuth, useLogout } from '@/modules/auth';
+import { userRolesLabel } from '@/modules/users/user-form';
 import { UserService, type User } from '@/services';
 
 const profileSchema = z.object({
@@ -56,7 +57,7 @@ function ProfilePage() {
       <PageHeader
         eyebrow="Акаунт"
         title="Профіль"
-        description="Імʼя адміністратора, email і пароль для входу в CRM."
+        description="Ваше імʼя, email і пароль для входу в CRM."
       />
 
       <section className="grid items-start gap-5 xl:grid-cols-[380px_minmax(0,1fr)]">
@@ -96,9 +97,7 @@ function ProfileSummary({ user }: { user: User }) {
         <dl className="border-border-muted grid gap-3 border-t pt-4 text-[13px]">
           <div className="grid gap-1 sm:grid-cols-[110px_minmax(0,1fr)]">
             <dt className="text-ink-faint">Роль</dt>
-            <dd className="text-foreground sm:text-right xl:text-left">
-              {user.role === 'ADMIN' ? 'Адміністратор' : 'Суперадмін'}
-            </dd>
+            <dd className="text-foreground sm:text-right xl:text-left">{userRolesLabel(user)}</dd>
           </div>
           <div className="grid gap-1 sm:grid-cols-[110px_minmax(0,1fr)]">
             <dt className="text-ink-faint">Створено</dt>

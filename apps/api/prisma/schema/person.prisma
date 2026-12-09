@@ -128,6 +128,10 @@ model Person {
   homeGroupRole HomeGroupRole? @map("home_group_role")
   homeGroupId String?    @map("home_group_id")
   homeGroup   HomeGroup? @relation("HomeGroupMembers", fields: [homeGroupId], references: [id], onDelete: SetNull)
+  /// З якої дати людина в цій групі. Без неї відвідуваність бреше: зустрічі, що
+  /// були до приходу людини, читалися б як її пропуски. Ставиться разом зі
+  /// зміною групи й обнуляється при виході; порожня означає «не знаємо відколи».
+  homeGroupJoinedAt DateTime? @map("home_group_joined_at") @db.Date
   /// A leader may lead several home groups without being a member of them.
   leadingHomeGroups HomeGroup[] @relation("HomeGroupLeader")
   /// A leader may lead several communities without being a member of them.

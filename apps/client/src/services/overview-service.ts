@@ -4,7 +4,8 @@ import type { PersonChoice } from './person-service';
 export interface Overview {
   wards: PersonChoice[];
   teams: { id: string; kind: string; name: string; peopleCount: number }[];
-  needsAttention: PersonChoice[];
+  /** `reason` — ручна позначка лідера або пропуски на домашній групі. */
+  needsAttention: (PersonChoice & { reason: string })[];
   overdueSteps: { id: string; person: PersonChoice; step: string; dueAt: string }[];
   birthdays: (PersonChoice & { birthDate: string })[];
 }

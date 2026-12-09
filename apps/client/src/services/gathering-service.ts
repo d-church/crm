@@ -1,4 +1,5 @@
 import { ApiService } from './abstracts/api-service';
+import type { PersonGender } from './person-service';
 
 export const AttendanceStatus = {
   PRESENT: 'PRESENT',
@@ -40,6 +41,8 @@ export interface Gathering {
   _count: { attendances: number };
   /** Скільки людей було. Окремо від загальної кількості відміток. */
   presentCount?: number;
+  /** Чи треба відмітити всіх, перш ніж зберегти. Дату правила тримає сервер. */
+  requiresFullMarking?: boolean;
 }
 
 /** Відмітка в списку присутності: людина і чи була вона. */
@@ -54,8 +57,23 @@ export interface RosterEntry {
   id: string;
   firstName: string;
   lastName: string | null;
-  /** `null` означає «ще не відмічено» — це не те саме, що «не був». */
+  /**
+   * `null` означає «ще не відмічено» — це не те саме, що «не був». На домашній
+   * групі такий стан можна лишити лише до збереження: порожня клітинка там
+   * означала б недороблену роботу, а не невідомість.
+   */
   status: AttendanceStatus | null;
+}
+
+/**
+ * Усе, що відомо про гостя: імʼя й назва його групи. Картка гостя лідеру не
+ * відкривається — він бачить рівно ці два поля.
+ */
+export interface GuestChoice {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  homeGroupName: string | null;
 }
 
 export type GatheringPayload = {
@@ -126,6 +144,44 @@ class GatheringServiceClass extends ApiService {
     });
 
     return response.data;
+  }
+
+  /** Хто дописаний гостем на цій зустрічі. */
+  public async guests(id: string): Promise<GuestChoice[]> {
+    const response = await this.api.get<GuestChoice[]>(`gatherings/${id}/guests`);
+
+    return response.data;
+  }
+
+  /** Кого можна дописати гостем — шукає в межах спільнот групи, не по церкві. */
+  public async searchGuests(id: string, q: string): Promise<GuestChoice[]> {
+    const response = await this.api.get<GuestChoice[]>(`gatherings/${id}/guests/search`, {
+      params: { q },
+    });
+
+    return response.data;
+  }
+
+  public async addGuests(id: string, personIds: string[]): Promise<{ added: number }> {
+    const response = await this.api.post<{ added: number }>(`gatherings/${id}/guests`, {
+      personIds,
+    });
+
+    return response.data;
+  }
+
+  /** Завести людину, якої ще немає в базі, просто зі зустрічі. */
+  public async createNewcomer(
+    id: string,
+    data: { firstName: string; lastName?: string; gender: PersonGender; phone?: string },
+  ): Promise<GuestChoice> {
+    const response = await this.api.post<GuestChoice>(`gatherings/${id}/guests/new`, data);
+
+    return response.data;
+  }
+
+  public async removeGuest(id: string, personId: string): Promise<void> {
+    await this.api.delete(`gatherings/${id}/guests/${personId}`);
   }
 
   public async types(includeArchived = false): Promise<GatheringType[]> {

@@ -3,7 +3,7 @@ import type { ChurchRole } from './church-role-service';
 import type { PersonEvent } from './person-event-service';
 import type { PersonStep } from './step-service';
 import type { Community } from './community-service';
-import type { HomeGroup } from './home-group-service';
+import type { CellState, HomeGroup } from './home-group-service';
 import type { Ministry } from './ministry-service';
 import type { Training } from './training-service';
 
@@ -179,6 +179,17 @@ export type PersonChoice = { id: string; firstName: string; lastName: string | n
 /** The API caps a page at 200; the CSV export pages through instead of asking for more. */
 export const MAX_PAGE_SIZE = 200;
 
+/** Відвідуваність однієї людини — для блоку в її картці. */
+export interface PersonAttendance {
+  homeGroup: { id: string; name: string } | null;
+  cells: { gatheringId: string; startsAt: string; state: CellState; groups: string[] }[];
+  present: number;
+  counted: number;
+  lastPresentAt: string | null;
+  /** Та сама фраза, що й у списку «Потребують уваги», або нічого. */
+  signal: { kind: string; text: string } | null;
+}
+
 class PersonServiceClass extends RestService<Person> {
   protected anchor = 'people';
 
@@ -222,6 +233,13 @@ class PersonServiceClass extends RestService<Person> {
       `${this.anchor}/${personId}/activities`,
       { data: { ids } },
     );
+
+    return response.data;
+  }
+
+  /** Відвідуваність людини за останні зустрічі її домашньої групи. */
+  public async attendance(personId: string): Promise<PersonAttendance> {
+    const response = await this.api.get<PersonAttendance>(`${this.anchor}/${personId}/attendance`);
 
     return response.data;
   }

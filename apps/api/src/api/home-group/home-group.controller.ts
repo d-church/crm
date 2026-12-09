@@ -1,18 +1,35 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { Authorization } from '@/common/decorators';
+import type { Viewer } from '@/api/access/visibility';
+import { Authorization, CurrentViewer } from '@/common/decorators';
 import { Role } from '@/infra/prisma/prisma.service';
 
+import { AttendanceGridService } from './attendance-grid.service';
 import { CreateHomeGroupDto } from './dto/create-home-group.dto';
 import { FindHomeGroupsDto } from './dto/find-home-groups.dto';
+import { GridDepthDto } from './dto/grid-depth.dto';
 import { UpdateHomeGroupDto } from './dto/update-home-group.dto';
 import { HomeGroupService } from './home-group.service';
 
 @ApiTags('Home groups')
 @Controller('home-groups')
 export class HomeGroupController {
-  constructor(private readonly homeGroupService: HomeGroupService) {}
+  constructor(
+    private readonly homeGroupService: HomeGroupService,
+    private readonly attendanceGridService: AttendanceGridService,
+  ) {}
+
+  @Authorization()
+  @ApiOperation({ summary: 'Відвідуваність групи сіткою: люди × останні зустрічі' })
+  @Get(':id/attendance')
+  public attendance(
+    @Param('id') id: string,
+    @Query() { depth }: GridDepthDto,
+    @CurrentViewer() viewer: Viewer,
+  ) {
+    return this.attendanceGridService.of(id, viewer, depth);
+  }
 
   @Authorization()
   @ApiOperation({ summary: 'List home groups with their people counts and leaders' })

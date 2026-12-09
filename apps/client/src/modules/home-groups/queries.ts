@@ -16,3 +16,9 @@ export const homeGroupQueryOptions = (id: string) =>
     queryKey: [...HOME_GROUP_KEY, id],
     queryFn: () => HomeGroupService.get(id),
   });
+
+export const homeGroupAttendanceQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...HOME_GROUP_KEY, id, 'attendance'],
+    queryFn: () => HomeGroupService.attendance(id),
+  });

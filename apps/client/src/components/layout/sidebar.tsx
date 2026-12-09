@@ -3,6 +3,7 @@ import { MoreHorizontal } from 'lucide-react';
 
 import logoMark from '@/assets/brand/logo-main.svg';
 import { getFullName, getInitials } from '@/lib/format';
+import { userTopRoleLabel } from '@/modules/users/user-form';
 import type { User } from '@/services';
 
 import { getNavItems } from './nav-items';
@@ -52,7 +53,9 @@ export const Sidebar = ({ user, peopleCount }: SidebarProps) => {
           </span>
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-[12.5px]">{getFullName(user)}</span>
-            <span className="text-sidebar-muted text-[10.5px]">Адміністратор</span>
+            <span className="text-sidebar-muted truncate text-[10.5px]">
+              {userTopRoleLabel(user)}
+            </span>
           </span>
         </Link>
 
