@@ -1,0 +1,33 @@
+/** Те, що віддає CRM. Поля названі так само, як у відповіді API. */
+export type Status = 'PRESENT' | 'ABSENT';
+
+export type RosterEntry = {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  status: Status | null;
+};
+
+export type Gathering = {
+  id: string;
+  title: string | null;
+  startsAt: string;
+  type: { name: string };
+  homeGroup: { id: string; name: string } | null;
+  presentCount?: number;
+  /**
+   * Скільки відміток уже стоїть — присутніх і відсутніх разом.
+   *
+   * Саме за цим видно, чи зустріч відмічено: група, де того разу не було
+   * нікого, має нуль присутніх, але повний список відміток.
+   */
+  _count?: { attendances: number };
+};
+
+export const personName = ({
+  firstName,
+  lastName,
+}: {
+  firstName: string;
+  lastName: string | null;
+}): string => (lastName === null ? firstName : `${firstName} ${lastName}`);

@@ -380,6 +380,10 @@ const name = { select: { id: true, name: true } };
 const userWithAccessSelect = {
   ...userSelect,
   person: { select: { id: true, firstName: true, lastName: true } },
+  // Лише для списку адміністратора: показати, чи телеграм уже привʼязаний.
+  // У `userSelect` цьому місця немає — він їде з кожним запитом.
+  telegramId: true,
+  telegramUsername: true,
   scopes: {
     select: {
       id: true,

@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
-import { KeyRound, Plus, Trash2, UsersRound } from 'lucide-react';
+import { KeyRound, Plus, Send, Trash2, UsersRound } from 'lucide-react';
 
 import { PageHeader } from '@/components/layout';
 import { isSuperadmin } from '@/modules/auth';
@@ -19,6 +19,7 @@ import { formatDate, getFullName } from '@/lib/format';
 import {
   CreateUserDialog,
   DeleteUserDialog,
+  TelegramLinkDialog,
   USER_ROLE_LABELS,
   UserAccessDialog,
   useUsers,
@@ -122,8 +123,24 @@ function UsersPage() {
                           ))
                         )}
                         <span className="text-ink-faint text-[11.5px]">{describeScopes(user)}</span>
+                        <TelegramLinkDialog user={user}>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="ml-auto"
+                            title={
+                              user.telegramId == null
+                                ? 'Привʼязати телеграм'
+                                : 'Телеграм привʼязано'
+                            }
+                          >
+                            <Send className={user.telegramId == null ? undefined : 'text-brand'} />
+                            Телеграм
+                          </Button>
+                        </TelegramLinkDialog>
                         <UserAccessDialog user={user}>
-                          <Button type="button" variant="outline" size="sm" className="ml-auto">
+                          <Button type="button" variant="outline" size="sm">
                             <KeyRound />
                             Доступи
                           </Button>

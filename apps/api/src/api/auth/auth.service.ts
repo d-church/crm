@@ -38,7 +38,7 @@ export class AuthService {
     }
 
     const { sessionVersion, ...userWithPassword } = user;
-    const tokens = await this.generateTokens(user.id, sessionVersion);
+    const tokens = await this.issueTokens(user.id, sessionVersion);
 
     return { user: toSafeUser(userWithPassword), ...tokens };
   }
@@ -58,10 +58,17 @@ export class AuthService {
     const sessionVersion = payload.sessionVersion ?? 0;
     await this.userService.assertSessionVersion(payload.userId, sessionVersion);
 
-    return this.generateTokens(payload.userId, sessionVersion);
+    return this.issueTokens(payload.userId, sessionVersion);
   }
 
-  private async generateTokens(userId: string, sessionVersion: number) {
+  /**
+   * Пара токенів для вже впізнаного користувача.
+   *
+   * Публічне, бо впізнати можна не лише паролем: телеграм-вхід перевіряє підпис
+   * і приходить сюди по ті самі токени. Саме тому це одне місце — щоб другий
+   * спосіб входу не обзавівся власним, трохи іншим.
+   */
+  public async issueTokens(userId: string, sessionVersion: number) {
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(
         { userId, tokenType: 'access', sessionVersion } satisfies JWTAccessTokenPayload,

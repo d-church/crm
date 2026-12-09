@@ -29,6 +29,22 @@ class UserServiceClass extends RestService<User> {
     return response.data;
   }
 
+  /**
+   * Одноразове посилання, яким лідер привʼязує свій телеграм.
+   *
+   * Лежить у користувачах, а не в автентифікації, бо це дія адміністратора над
+   * чужим обліковим записом — там же, де ролі й області.
+   */
+  public async issueTelegramLink(id: string): Promise<TelegramLink> {
+    const response = await this.api.post<TelegramLink>(`telegram/link/${id}`, {});
+
+    return response.data;
+  }
+
+  public async unlinkTelegram(id: string): Promise<void> {
+    await this.api.delete(`telegram/link/${id}`);
+  }
+
   /** Що людина веде, але ще не довірене її обліковому запису. */
   public async suggestedScopes(id: string): Promise<SuggestedScope[]> {
     const response = await this.api.get<SuggestedScope[]>(`${this.anchor}/${id}/suggested-scopes`);
@@ -118,6 +134,9 @@ export interface User {
   personId: string | null;
   person?: { id: string; firstName: string; lastName: string | null } | null;
   scopes?: UserScope[];
+  /** Приходить лише у списку адміністратора: чи привʼязаний телеграм. */
+  telegramId?: string | null;
+  telegramUsername?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -140,6 +159,11 @@ export interface CreateUserPayload {
   password: string;
   confirmPassword: string;
   role: UserRole;
+}
+
+export interface TelegramLink {
+  code: string;
+  url: string;
 }
 
 export const UserService = new UserServiceClass();

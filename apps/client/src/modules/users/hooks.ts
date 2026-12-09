@@ -86,3 +86,27 @@ export const useRemoveUserScope = () => {
 
   return { removeScope: mutation.mutateAsync, isPending: mutation.isPending };
 };
+
+/**
+ * Привʼязка телеграма: видати одноразове посилання або зняти звʼязок.
+ *
+ * Після зняття список оновлюємо — у рядку користувача видно, привʼязаний він чи
+ * ні, і це єдиний спосіб адміністратору побачити правду.
+ */
+export const useTelegramLink = () => {
+  const queryClient = useQueryClient();
+  const issue = useMutation({
+    mutationFn: (id: string) => UserService.issueTelegramLink(id),
+  });
+  const unlink = useMutation({
+    mutationFn: (id: string) => UserService.unlinkTelegram(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY }),
+  });
+
+  return {
+    issueLink: issue.mutateAsync,
+    unlink: unlink.mutateAsync,
+    isIssuing: issue.isPending,
+    isUnlinking: unlink.isPending,
+  };
+};
