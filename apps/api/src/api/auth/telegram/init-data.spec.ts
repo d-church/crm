@@ -113,4 +113,35 @@ describe('verifyInitData', () => {
       user: { id: '7820461935' },
     });
   });
+
+  it('читає плюс у query_id як плюс, а не як пробіл', () => {
+    // `query_id` телеграма — base64, і плюс там звичайний символ. Телеграм
+    // підписує справжнє значення й кладе плюс у рядок незакодованим.
+    //
+    // Розбір за правилами HTML-форм перетворив би його на пробіл, і підпис не
+    // зійшовся б — у тих користувачів і рівно в тих запусках, де плюс випав.
+    // Саме через цю плаваючу природу баг і довелося ловити на проді.
+    const fields = {
+      user: USER,
+      auth_date: String(Math.floor(NOW.getTime() / 1000)),
+      query_id: 'AAH+xS9w',
+    };
+
+    const checkString = Object.entries(fields)
+      .map(([key, value]) => `${key}=${value}`)
+      .sort()
+      .join('\n');
+
+    const secret = createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
+    const hash = createHmac('sha256', secret).update(checkString).digest('hex');
+
+    const raw = [
+      `auth_date=${fields.auth_date}`,
+      `query_id=${fields.query_id}`,
+      `user=${encodeURIComponent(USER)}`,
+      `hash=${hash}`,
+    ].join('&');
+
+    expect(verifyInitData(raw, BOT_TOKEN, NOW)).toMatchObject({ ok: true });
+  });
 });
