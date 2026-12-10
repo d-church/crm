@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/layout';
 import { PersonCombobox } from '@/components/person-combobox';
 import { Button, Input, Select, Skeleton } from '@/components/ui';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatPhone } from '@/lib/format';
 import { usePersonChoices } from '@/modules/people';
 import { PERSON_GENDERS, PERSON_GENDER_LABELS } from '@/modules/people/gender';
 import { ConnectService, getPersonName, type BoardPerson, type PersonGender } from '@/services';
@@ -214,7 +214,9 @@ const BoardRow = ({ person, onHandover }: { person: BoardPerson; onHandover: () 
     <li className="bg-card border-border-muted rounded-xl border px-4 py-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-[14px]">{getPersonName(person)}</span>
-        {person.phone ? <span className="text-ink-soft text-[12.5px]">{person.phone}</span> : null}
+        {person.phone ? (
+          <span className="text-ink-soft text-[12.5px]">{formatPhone(person.phone)}</span>
+        ) : null}
         <span className="text-ink-faint text-[12px]">
           {event?.eventType?.name ?? 'знайомство'} · {formatDate(person.createdAt)}
         </span>

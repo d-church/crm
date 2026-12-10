@@ -12,7 +12,7 @@ import {
 } from '@/components/ui';
 import { Input } from '@/components/ui';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { getAge } from '@/lib/format';
+import { formatPhone, getAge } from '@/lib/format';
 import { PersonAvatarActions } from './person-avatar-actions';
 import { cn } from '@/lib/utils';
 import { ActivityState, getPersonName, MinistryRole, type Person } from '@/services';
@@ -159,7 +159,7 @@ export const PersonHero = ({ person, onDeleted, view, onViewChange }: PersonHero
             <InlineField
               label="Телефон"
               labelHidden
-              value={person.phone ?? ''}
+              value={person.phone === null ? '' : formatPhone(person.phone)}
               type="phone"
               maxLength={30}
               placeholder="додати телефон"

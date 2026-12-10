@@ -237,7 +237,13 @@ const QuickActions = ({ value, type }: { value: string; type: 'phone' | 'email' 
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       <a
-        href={`${type === 'phone' ? 'tel:' : 'mailto:'}${value}`}
+        href={
+          type === 'phone'
+            ? // Номер показуємо групами цифр, а в посилання віддаємо суцільним:
+              // пробіли в `tel:` деякі дзвонилки ріжуть по-своєму.
+              `tel:${value.replace(/\s/g, '')}`
+            : `mailto:${value}`
+        }
         title={type === 'phone' ? 'Подзвонити' : 'Написати'}
         className="text-ink-faint hover:text-primary grid size-7 place-items-center rounded-full transition-colors"
       >

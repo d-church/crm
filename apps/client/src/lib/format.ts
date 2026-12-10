@@ -61,3 +61,17 @@ export const getAge = (birthDate: string | null): number | null => {
  * day — parsing them would risk a timezone shift.
  */
 export const toDateInputValue = (value: string | null) => value?.slice(0, 10) ?? '';
+
+/**
+ * Телефон для читання очима: `+380960012062` → `+380 96 001 20 62`.
+ *
+ * У базі номер лежить одним рядком без пробілів — так його однозначно
+ * порівнювати й віддавати в `tel:`. Але суцільні тринадцять символів людина
+ * читає гірше, ніж той самий номер групами, тому показуємо розбитим.
+ * Усе, що не українська мобілка, лишаємо як є: правил для нього ми не знаємо.
+ */
+export const formatPhone = (value: string): string => {
+  const match = /^\+380(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(value);
+
+  return match === null ? value : `+380 ${match[1]} ${match[2]} ${match[3]} ${match[4]}`;
+};

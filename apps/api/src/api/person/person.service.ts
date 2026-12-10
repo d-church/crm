@@ -35,6 +35,7 @@ import {
 } from '@/api/access/writes';
 
 import { buildPeopleFilterWhere, toAgeWhere } from './filter/people-filter';
+import { normalizePersonFields, normalizeSearchText } from './normalize';
 import { segmentWhere } from './filter/segment';
 import { AvatarCleanupService } from './avatar-cleanup.service';
 
@@ -793,7 +794,9 @@ const toPersonFields = <T extends PersonInput>({
   maritalSince,
   ...rest
 }: T) => ({
-  ...rest,
+  // Текстові поля проходять нормалізацію тут, бо крізь `toPersonFields` ідуть
+  // і створення, і редагування: іншого способу записати картку з API немає.
+  ...normalizePersonFields(rest),
   // Колонка не допускає NULL, а «очистити» для прапорця означає «ні».
   ...(isMilitary === undefined ? {} : { isMilitary: isMilitary ?? false }),
   ...(maritalSince === undefined ? {} : { maritalSince: toDate(maritalSince) }),
@@ -1098,7 +1101,11 @@ export const buildPeopleWhere = (
   }: FindPeopleDto,
   now = new Date(),
 ): Prisma.PersonWhereInput => {
-  const terms = search?.trim().split(/\s+/).filter(Boolean) ?? [];
+  // Апостроф зводимо до того ж вигляду, що лежить у базі, інакше «Кам'янка» й
+  // «Камʼянка» — два різні пошуки, з яких один нічого не знаходить.
+  const terms = normalizeSearchText(search?.trim() ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
   const clauses: Prisma.PersonWhereInput[] = [
     ...terms.map((term) => ({
       OR: SEARCH_FIELDS.map((field) => ({

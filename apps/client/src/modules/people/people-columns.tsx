@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { createLocalStore } from '@/lib/local-store';
 import { cn } from '@/lib/utils';
-import { formatDate, formatDayMonth, getAge } from '@/lib/format';
+import { formatDate, formatDayMonth, formatPhone, getAge } from '@/lib/format';
 import { PersonAvatar, PersonAvatarPreview } from './person-avatar';
 import { useAuth } from '@/modules/auth';
 import { MinistryRole, getPersonName, type PeopleSort, type Person } from '@/services';
@@ -243,7 +243,7 @@ export const PERSON_COLUMNS: PersonColumn[] = [
     minWidth: 130,
     align: 'right',
     sortKey: 'phone',
-    text: (person) => text(person.phone),
+    text: (person) => (person.phone === null ? '—' : formatPhone(person.phone)),
   },
   {
     key: 'email',

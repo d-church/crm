@@ -5,6 +5,8 @@ import { ActivityKind, PrismaService } from '@/infra/prisma/prisma.service';
 import { ActivityService, type Actor } from '@/api/activity/activity.service';
 import type { Viewer } from '@/api/access/visibility';
 
+import { normalizeName, normalizeOptionalName, normalizePhone } from '@/api/person/normalize';
+
 import { CreateNewcomerDto } from './dto/newcomer.dto';
 import { GatheringService } from './gathering.service';
 
@@ -153,10 +155,12 @@ export class GuestService {
 
     const person = await this.prismaService.person.create({
       data: {
-        firstName: dto.firstName.trim(),
-        lastName: dto.lastName?.trim() || null,
+        // Лідер вводить це з телефона, між зустріччю й розмовою: номер прилетить
+        // у якому завгодно вигляді. Правило те саме, що й для картки людини.
+        firstName: normalizeName(dto.firstName),
+        lastName: dto.lastName === undefined ? null : normalizeOptionalName(dto.lastName),
+        phone: dto.phone === undefined ? null : normalizePhone(dto.phone),
         gender: dto.gender,
-        phone: dto.phone?.trim() || null,
         homeGroupId,
         // Гість, а не учасник: прижився — лідер сам змінить на «регулярний».
         homeGroupRole: HomeGroupRole.GUEST,

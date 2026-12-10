@@ -15,6 +15,8 @@ import {
 } from '@/infra/prisma/prisma.service';
 import { OPEN_STEP_STATES } from '@/api/step/step.service';
 
+import { normalizeSearchText } from '../normalize';
+
 /**
  * A filter is a flat list of conditions that must all match (`all`) or where one
  * is enough (`any`). No nested groups — the builder stays one screen tall.
@@ -446,7 +448,9 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
 
 const toTextWhere = (columns: readonly TextColumn[], operator: FilterOperator, value: string) => {
   const matches = (column: TextColumn): Where => {
-    const pattern = escapeLike(value);
+    // Апостроф у базі зведений до ASCII, тож зводимо і той, що набрали: інакше
+    // «Камʼянка» з однієї розкладки не знайде «Кам'янку» з іншої.
+    const pattern = escapeLike(normalizeSearchText(value));
 
     return {
       [column]:
