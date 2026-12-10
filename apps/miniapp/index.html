@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Домашня група</title>
+    <!--
+      Скрипт телеграма підключається з їхнього домену й має завантажитись до
+      нашого коду: без нього `window.Telegram` не існує, і застосунок не знає
+      ні хто відкрив, ні в якій темі малюватись.
+    -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

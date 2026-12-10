@@ -8,6 +8,7 @@ import { AppModule } from '@/app.module';
 import { getCorsOrigins, getPort } from '@/config';
 import { API_PREFIX } from '@/config/openapi';
 import { useClientApp } from '@/bootstrap/client-app';
+import { useMiniApp } from '@/bootstrap/mini-app';
 import { useSwagger } from '@/bootstrap/swagger';
 import { ExceptionsFilter } from '@/common/filters/exceptions.filter';
 
@@ -37,6 +38,10 @@ async function bootstrap() {
   app.setGlobalPrefix(API_PREFIX);
 
   useSwagger(app);
+
+  // Мініап першим: він закриває весь /tg, інакше SPA-fallback головного
+  // клієнта забрав би ці адреси собі.
+  useMiniApp(app);
 
   // Serves the client build when one exists; in dev that is Vite's job.
   useClientApp(app);

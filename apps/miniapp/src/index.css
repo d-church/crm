@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+
+/*
+ * Кольори.
+ *
+ * Фон і текст приходять з теми телеграма (`telegram.ts` кладе їх у ці змінні),
+ * тому в темній темі застосунок не світить білим посеред чату. Акценти
+ * лишаються брендові — це частина CRM, і впізнаватися вона має як CRM.
+ *
+ * Значення за замовчуванням потрібні для розробки в звичайному браузері, де
+ * телеграма немає й змінні ніхто не поставить.
+ */
+@theme {
+  --color-bg: var(--tg-bg, #f2f0ea);
+  --color-ink: var(--tg-text, #23241f);
+  --color-hint: var(--tg-hint, #8a887f);
+  --color-section: var(--tg-section, #fcfbf8);
+  --color-brand: #3d5d49;
+  --color-brand-ink: #ffffff;
+  --color-line: color-mix(in srgb, var(--color-hint) 25%, transparent);
+  --color-warn: #a4432f;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Телеграм малює свою шапку поверх; контент не має під неї заповзати. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Подвійний тап по кнопці «був» не має зумити сторінку. */
+button {
+  touch-action: manipulation;
+}

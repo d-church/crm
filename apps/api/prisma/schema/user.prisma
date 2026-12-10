@@ -32,6 +32,16 @@ model User {
   personId String? @unique @map("person_id")
   person   Person? @relation(fields: [personId], references: [id], onDelete: SetNull)
 
+  /// Телеграм цього ж користувача — вхід у мініап без пароля.
+  ///
+  /// Рядком, а не числом: id телеграма вже не вміщається в 32 біти й росте далі.
+  /// Унікальність обовʼязкова — інакше два акаунти з одним телеграмом означали б,
+  /// що мініап не знає, під ким пускати. Заповнюється лише прив'язкою з CRM:
+  /// самим фактом відкриття бота акаунт не створюється й не знаходиться.
+  telegramId       String?   @unique @map("telegram_id")
+  telegramUsername String?   @map("telegram_username")
+  telegramLinkedAt DateTime? @map("telegram_linked_at")
+
   /// Кого йому довірено: спільноти, домашні групи, служіння, навчання.
   scopes UserScope[]
   /// Відмітки присутності, які він проставив.
