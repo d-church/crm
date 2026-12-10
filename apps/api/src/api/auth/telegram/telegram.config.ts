@@ -1,3 +1,5 @@
+import { ServiceUnavailableException } from '@nestjs/common';
+
 /**
  * Налаштування бота.
  *
@@ -12,7 +14,11 @@ const required = (name: string): string => {
   const value = process.env[name];
 
   if (value === undefined || value.trim() === '') {
-    throw new Error(`${name} не задано — без нього телеграм-вхід не працює`);
+    // Саме ServiceUnavailableException, а не звичайна помилка: інакше Nest
+    // віддає голий 500, і адміністратор бачить «Internal server error» там, де
+    // насправді просто бракує змінної оточення. Назву змінної лишаємо в тексті
+    // — це не таємниця, а єдине, що тут варто знати.
+    throw new ServiceUnavailableException(`Телеграм-бот не налаштований: не задано ${name}`);
   }
 
   return value.trim();
