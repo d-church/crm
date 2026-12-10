@@ -36,6 +36,26 @@ export class TelegramBotService {
   }
 
   /**
+   * Постійна кнопка біля поля вводу — замість пошуку старого повідомлення.
+   *
+   * Робимо це з коду, а не руками в BotFather: інакше після зміни домену хтось
+   * має згадати, що її треба переставити, і мініап мовчки відкриватиметься за
+   * старою адресою.
+   */
+  public async setMenuButton(url: string): Promise<void> {
+    await this.call('setChatMenuButton', {
+      menu_button: { type: 'web_app', text: 'Відмітити', web_app: { url } },
+    });
+  }
+
+  /** Підказка в меню «/» — щоб бот не виглядав німим. */
+  public async setCommands(): Promise<void> {
+    await this.call('setMyCommands', {
+      commands: [{ command: 'start', description: 'Відкрити відмічання' }],
+    });
+  }
+
+  /**
    * Помилку надсилання ковтаємо свідомо.
    *
    * Користувач міг заблокувати бота або видалити чат — це нормальний стан, а не

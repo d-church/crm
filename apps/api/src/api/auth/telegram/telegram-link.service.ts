@@ -83,6 +83,14 @@ export class TelegramLinkService {
     return linked;
   }
 
+  /** Чи знає бот цей телеграм. Потрібне, щоб відповісти кнопкою, а не інструкцією. */
+  public async findLinked(telegramId: string): Promise<{ firstName: string } | null> {
+    return this.prismaService.user.findUnique({
+      where: { telegramId },
+      select: { firstName: true },
+    });
+  }
+
   /** Відвʼязати — кнопка в CRM. Телефон загубився, акаунт лишається. */
   public async unlink(userId: string): Promise<void> {
     await this.prismaService.user.update({

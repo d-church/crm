@@ -30,6 +30,12 @@ export const getBotUsername = () => required('TELEGRAM_BOT_USERNAME').replace(/^
  */
 export const getWebhookSecret = () => required('TELEGRAM_WEBHOOK_SECRET');
 
+/** Де відкривається мініап. Один рядок на всіх, хто кладе кнопку в повідомлення. */
+export const MINI_APP_PATH = '/tg';
+
+export const getMiniAppUrl = (): string =>
+  `${(process.env.APP_PUBLIC_URL ?? '').replace(/\/$/, '')}${MINI_APP_PATH}`;
+
 /** Чи налаштований бот узагалі: без цього маршрути бота не реєструємо. */
 export const isTelegramConfigured = (): boolean =>
   ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_BOT_USERNAME', 'TELEGRAM_WEBHOOK_SECRET'].every(

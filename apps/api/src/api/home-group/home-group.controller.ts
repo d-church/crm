@@ -10,6 +10,7 @@ import { CreateHomeGroupDto } from './dto/create-home-group.dto';
 import { FindHomeGroupsDto } from './dto/find-home-groups.dto';
 import { GridDepthDto } from './dto/grid-depth.dto';
 import { UpdateHomeGroupDto } from './dto/update-home-group.dto';
+import { HomeGroupSummaryService } from './home-group-summary.service';
 import { HomeGroupService } from './home-group.service';
 
 @ApiTags('Home groups')
@@ -18,7 +19,18 @@ export class HomeGroupController {
   constructor(
     private readonly homeGroupService: HomeGroupService,
     private readonly attendanceGridService: AttendanceGridService,
+    private readonly homeGroupSummaryService: HomeGroupSummaryService,
   ) {}
+
+  /**
+   * Стоїть вище за `:id`, інакше «summary» прилетить туди як ідентифікатор.
+   */
+  @Authorization()
+  @ApiOperation({ summary: 'Зведення по групах: де не відмічено й скільки приходить' })
+  @Get('summary')
+  public summary(@CurrentViewer() viewer: Viewer) {
+    return this.homeGroupSummaryService.of(viewer);
+  }
 
   @Authorization()
   @ApiOperation({ summary: 'Відвідуваність групи сіткою: люди × останні зустрічі' })

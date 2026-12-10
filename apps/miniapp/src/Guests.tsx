@@ -14,7 +14,14 @@ import { personName, type Gender, type Guest } from './types';
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 250;
 
-export const Guests = ({ gatheringId }: { gatheringId: string }) => {
+export const Guests = ({
+  gatheringId,
+  onPersonJoined,
+}: {
+  gatheringId: string;
+  /** Новенький стає учасником групи, а не гостем: список групи треба перечитати. */
+  onPersonJoined: () => void;
+}) => {
   const [guests, setGuests] = useState<Guest[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -120,7 +127,10 @@ export const Guests = ({ gatheringId }: { gatheringId: string }) => {
       {creating && (
         <NewcomerForm
           gatheringId={gatheringId}
-          onCreated={onAdded}
+          onCreated={() => {
+            onAdded();
+            onPersonJoined();
+          }}
           onCancel={() => setCreating(false)}
         />
       )}

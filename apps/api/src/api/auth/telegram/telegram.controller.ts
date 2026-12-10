@@ -18,11 +18,9 @@ import { TelegramAuthService } from './telegram-auth.service';
 import { TelegramBotService } from './telegram-bot.service';
 import { TelegramLinkService } from './telegram-link.service';
 import { TelegramLoginDto, TelegramUpdateDto } from './dto/telegram.dto';
-import { getBotUsername, getWebhookSecret } from './telegram.config';
+import { getBotUsername, getMiniAppUrl, getWebhookSecret } from './telegram.config';
 
 /** Де живе мініап: той самий домен, окремий префікс. */
-const MINIAPP_PATH = '/tg';
-
 @ApiTags('Telegram')
 @Controller('telegram')
 export class TelegramController {
@@ -77,21 +75,24 @@ export class TelegramController {
     return { ok: true };
   }
 
+  /**
+   * Будь-яке повідомлення боту, не лише `/start`.
+   *
+   * Лідер пише боту «привіт» чи тисне меню — і має отримати кнопку, а не
+   * мовчанку. Бот тут нічого не веде: він або привʼязує, або показує вхід.
+   */
   private async handleStart(update: TelegramUpdateDto): Promise<void> {
     const message = update.message;
     const from = message?.from;
-    const text = message?.text ?? '';
+    const text = (message?.text ?? '').trim();
 
-    if (from === undefined || !text.startsWith('/start')) return;
+    if (from === undefined || text === '') return;
 
-    const payload = text.slice('/start'.length).trim();
+    const payload = text.startsWith('/start') ? text.slice('/start'.length).trim() : '';
     const chatId = String(message?.chat?.id ?? from.id);
 
     if (!payload.startsWith('link_')) {
-      await this.telegramBotService.sendMessage(
-        chatId,
-        'Це бот для лідерів домашніх груп. Щоб увійти, відкрийте посилання, яке надішле адміністратор.',
-      );
+      await this.greet(chatId, String(from.id));
 
       return;
     }
@@ -113,10 +114,33 @@ export class TelegramController {
     await this.telegramBotService.sendMessage(
       chatId,
       `Готово, ${linked.firstName}. Тепер відвідуваність можна відмічати звідси.`,
-      { webAppUrl: `${appUrl()}${MINIAPP_PATH}`, buttonText: 'Відкрити' },
+      { webAppUrl: getMiniAppUrl(), buttonText: 'Відкрити' },
+    );
+  }
+
+  /**
+   * Відповідь тому, хто просто написав боту.
+   *
+   * Якщо телеграм уже привʼязаний — одразу кнопка. Саме цей шлях лідер
+   * проходить щотижня, і відсилати його по нове посилання щоразу означало б
+   * зробити бота непотрібним.
+   */
+  private async greet(chatId: string, telegramId: string): Promise<void> {
+    const linked = await this.telegramLinkService.findLinked(telegramId);
+
+    if (linked === null) {
+      await this.telegramBotService.sendMessage(
+        chatId,
+        'Це бот для лідерів домашніх груп. Щоб увійти, відкрийте посилання, яке надішле адміністратор.',
+      );
+
+      return;
+    }
+
+    await this.telegramBotService.sendMessage(
+      chatId,
+      `Вітаю, ${linked.firstName}. Відмічати зустрічі можна тут.`,
+      { webAppUrl: getMiniAppUrl(), buttonText: 'Відкрити' },
     );
   }
 }
-
-/** Публічна адреса цього ж застосунку — звідси ж віддається й мініап. */
-const appUrl = (): string => (process.env.APP_PUBLIC_URL ?? '').replace(/\/$/, '');

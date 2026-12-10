@@ -35,6 +35,26 @@ export const Marking = ({ gathering, onDone }: { gathering: Gathering; onDone: (
       );
   }, [gathering.id]);
 
+  /**
+   * Перечитати склад групи, не зачепивши незбереженого.
+   *
+   * Потрібне після «завести людину»: новенький одразу стає учасником групи, а
+   * не гостем, тож має зʼявитися у списку. Наявні відмітки накладаємо зверху —
+   * лідер міг устигнути наклацати половину, і втратити це через появу одного
+   * рядка було б знущанням.
+   */
+  const refreshRoster = useCallback(() => {
+    api
+      .get<RosterEntry[]>(`/gatherings/${gathering.id}/roster`)
+      .then((entries) => {
+        setRoster(entries);
+        setMarks((current) => ({ ...fromRoster(entries), ...current }));
+      })
+      .catch(() => {
+        /* список лишається як був — лідер просто не побачить новенького до оновлення */
+      });
+  }, [gathering.id]);
+
   const left = useMemo(
     () => (roster ?? []).filter(({ id }) => marks[id] === undefined).length,
     [roster, marks],
@@ -160,7 +180,7 @@ export const Marking = ({ gathering, onDone }: { gathering: Gathering; onDone: (
             ))}
           </ul>
 
-          <Guests gatheringId={gathering.id} />
+          <Guests gatheringId={gathering.id} onPersonJoined={refreshRoster} />
         </>
       )}
 
