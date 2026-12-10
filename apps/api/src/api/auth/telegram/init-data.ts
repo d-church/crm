@@ -41,13 +41,48 @@ export const InitDataError = {
 
 export type InitDataError = (typeof InitDataError)[keyof typeof InitDataError];
 
+/**
+ * Розбір `initData` вручну, а не через `URLSearchParams`.
+ *
+ * `URLSearchParams` живе за правилами HTML-форм, а там `+` означає пробіл. У
+ * `initData` плюс — звичайний символ: `query_id` телеграма це base64, де плюс
+ * цілком буває. Підпис рахується по справжньому значенню, тож варто одного
+ * плюса — і хеш не зійдеться ніколи, хоч перевідкривай застосунок до ранку.
+ * Помилка підступна саме тим, що з'являється не в усіх і не щоразу.
+ *
+ * `decodeURIComponent` плюс не чіпає — це рівно те, що треба.
+ */
+const parseInitData = (initData: string): Map<string, string> | null => {
+  const params = new Map<string, string>();
+
+  for (const chunk of initData.split('&')) {
+    if (chunk === '') continue;
+
+    const at = chunk.indexOf('=');
+
+    if (at <= 0) return null;
+
+    try {
+      params.set(decodeURIComponent(chunk.slice(0, at)), decodeURIComponent(chunk.slice(at + 1)));
+    } catch {
+      // Битий відсотковий код — рядок зіпсований, далі йти немає сенсу.
+      return null;
+    }
+  }
+
+  return params;
+};
+
 export const verifyInitData = (
   initData: string,
   botToken: string,
   now = new Date(),
 ): InitDataResult => {
-  const params = new URLSearchParams(initData);
-  const hash = params.get('hash');
+  const params = parseInitData(initData);
+
+  if (params === null) return fail(InitDataError.MALFORMED);
+
+  const hash = params.get('hash') ?? null;
 
   if (hash === null || hash === '') return fail(InitDataError.MALFORMED);
 
@@ -64,7 +99,7 @@ export const verifyInitData = (
 
   if (!sameHash(hash, expected)) return fail(InitDataError.BAD_SIGNATURE);
 
-  const authDate = Number(params.get('auth_date'));
+  const authDate = Number(params.get('auth_date') ?? '');
 
   if (!Number.isFinite(authDate) || authDate <= 0) return fail(InitDataError.MALFORMED);
 
@@ -74,7 +109,7 @@ export const verifyInitData = (
   // але старіший за вікно рядок не приймаємо.
   if (age > INIT_DATA_TTL_SECONDS) return fail(InitDataError.EXPIRED);
 
-  const user = parseUser(params.get('user'));
+  const user = parseUser(params.get('user') ?? null);
 
   if (user === null) return fail(InitDataError.NO_USER);
 
