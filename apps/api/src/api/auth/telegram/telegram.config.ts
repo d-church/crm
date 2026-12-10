@@ -36,7 +36,14 @@ export const MINI_APP_PATH = '/tg';
 export const getMiniAppUrl = (): string =>
   `${(process.env.APP_PUBLIC_URL ?? '').replace(/\/$/, '')}${MINI_APP_PATH}`;
 
-/** Чи налаштований бот узагалі: без цього маршрути бота не реєструємо. */
+/**
+ * Чи налаштований бот узагалі.
+ *
+ * Цим перевіряються фонові дії — нагадування й налаштування кнопки на старті:
+ * на інсталяції без бота вони мають мовчати, а не ходити в Bot API з порожнім
+ * токеном. Маршрути самого бота реєструються завжди: до них просто ніхто не
+ * звертається, поки вебхук не прописано.
+ */
 export const isTelegramConfigured = (): boolean =>
   ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_BOT_USERNAME', 'TELEGRAM_WEBHOOK_SECRET'].every(
     (name) => (process.env[name] ?? '').trim() !== '',
